@@ -1,47 +1,98 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  
-  --animate-blob: blob 7s infinite;
-  @keyframes blob {
-    0% { transform: translate(0px, 0px) scale(1); }
-    33% { transform: translate(30px, -50px) scale(1.1); }
-    66% { transform: translate(-20px, 20px) scale(0.9); }
-    100% { transform: translate(0px, 0px) scale(1); }
-  }
-  
-  --animate-fade-in-up: fadeInUp 1s ease-out forwards;
-  @keyframes fadeInUp {
+  --animate-slide-up: slide-up 0.3s ease-out;
+  @keyframes slide-up {
     from {
       opacity: 0;
-      transform: translateY(20px);
+      transform: translateY(16px);
     }
     to {
       opacity: 1;
       transform: translateY(0);
     }
   }
+
+  /* KAIZEN OS Typography */
+  --font-display: var(--font-display), sans-serif;
+  --font-body: var(--font-body), serif;
+  --font-mono: var(--font-mono), monospace;
+
+  /* KAIZEN OS Color Palette */
+  --color-slate-dark: #3E4F55;
+  --color-slate: #556970;
+  --color-slate-light: #7A9098;
+  --color-olive: #556970;
+  --color-olive-dark: #3E4F55;
+  --color-off-white: #F7F6F2;
+  --color-fog: #EFF0EA;
+  --color-stone: #D6D5C8;
+  --color-ink: #1F2426;
+  --color-ink-2: #3D4447;
+  --color-ink-4: #9BA4A7;
 }
 
-:root {
-  --background: #000000;
-  --foreground: #ffffff;
+@layer base {
+  :root {
+    --bg-main: var(--color-off-white);
+    --text-main: var(--color-ink);
+  }
+  .dark {
+    --bg-main: var(--color-ink);
+    --text-main: var(--color-off-white);
+  }
+  body {
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-body);
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
-  overflow-x: hidden;
-}
+@layer components {
+  .card {
+    @apply bg-white dark:bg-ink-2 dark:text-off-white border-[0.5px] border-slate/12 rounded-xl p-5 hover:border-slate/22 transition-colors duration-200;
+  }
+  
+  .btn-primary {
+    @apply bg-olive text-white hover:bg-olive-dark rounded-lg h-10 px-4 font-mono uppercase tracking-[0.08em] transition-colors duration-200 flex items-center justify-center font-medium;
+  }
+  
+  .btn-secondary {
+    @apply border border-slate text-slate dark:text-off-white hover:bg-slate/5 rounded-lg h-10 px-4 font-mono uppercase tracking-[0.08em] transition-colors duration-200 flex items-center justify-center font-medium;
+  }
 
-.glass-panel {
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  .btn-destructive {
+    @apply border border-red-500 text-red-600 hover:bg-red-50 rounded-lg h-10 px-4 font-mono uppercase tracking-[0.08em] transition-colors duration-200 flex items-center justify-center font-medium;
+  }
+
+  .btn-ghost {
+    @apply text-ink dark:text-off-white hover:bg-fog dark:hover:bg-ink-2 rounded-lg h-10 px-4 font-mono uppercase tracking-[0.08em] transition-colors duration-200 flex items-center justify-center font-medium;
+  }
+
+  .input-field {
+    @apply border border-slate/20 dark:border-slate/60 rounded-lg px-4 h-10 text-ink dark:text-off-white bg-transparent dark:bg-ink-2 focus:outline-none focus:border-olive transition-colors duration-200 placeholder:text-slate-light/60;
+  }
+
+  .input-label {
+    @apply font-mono text-[10px] uppercase tracking-wider text-ink-4 mb-1 block;
+  }
+
+  .badge {
+    @apply font-mono text-[9px] uppercase px-2 py-0.5 rounded-md inline-flex items-center justify-center;
+  }
+
+  .badge-active {
+    @apply bg-[#556970]/12 text-olive-dark;
+  }
+
+  .badge-suspended {
+    @apply bg-[#C0392B]/10 text-[#C0392B];
+  }
+
+  .badge-invited {
+    @apply bg-stone text-ink-4;
+  }
 }

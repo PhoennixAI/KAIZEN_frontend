@@ -1,0 +1,648 @@
+'use client';
+
+import { useState, useEffect, useMemo } from 'react';
+import axios from 'axios';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  Shield, Plus, Search, Trash2, Pencil, ChevronLeft, ChevronRight,
+  Layers, LayoutDashboard, FolderKanban, Users, Activity, Settings, LogOut, Filter, Bell, User as UserIcon, Send, X, Check
+, BookOpen } from 'lucide-react';
+import { toast } from '@/lib/toast';
+import { DashboardShell, useAuthUser } from '@/components/dashboards';
+
+interface UserRole {
+  id: string;
+  name: string;
+}
+
+interface User {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  status: string;
+  created_at: string;
+  last_login_at: string | null;
+  roles: UserRole[];
+}
+
+interface Role {
+  id: string;
+  name: string;
+}
+
+interface OnboardingProfile {
+  id: string;
+  name: string;
+}
+
+const PAGE_SIZE = 8;
+const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+
+
+export default function UsersPage() {
+  const router = useRouter();
+  const authUser = useAuthUser(undefined, 'view_users');
+  const user = authUser;
+  const [token, setToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setToken(localStorage.getItem('kaizen_access_token'));
+    }
+  }, []);
+
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [forceDeletingId, setForceDeletingId] = useState<string | null>(null);
+
+  const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
+  const [availableProfiles, setAvailableProfiles] = useState<OnboardingProfile[]>([]);
+  
+  // Modals state
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('staff');
+  const [inviteProfileId, setInviteProfileId] = useState('');
+  const [sendingInvite, setSendingInvite] = useState(false);
+
+  const [showNewUserModal, setShowNewUserModal] = useState(false);
+  const [newFirstName, setNewFirstName] = useState('');
+  const [newLastName, setNewLastName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newStatus, setNewStatus] = useState('active');
+  const [newSelectedRoles, setNewSelectedRoles] = useState<Set<string>>(new Set());
+  const [savingUser, setSavingUser] = useState(false);
+
+  // Table controls
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+
+
+  // Fetch users and roles
+  const fetchUsers = () => {
+    if (!token) return;
+    axios.get(`${apiBase}/users`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(res => { if (res.data?.success) setUsers(res.data.data || []); })
+      .catch(err => console.error('Failed to fetch users', err))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchUsers();
+    if (token) {
+      axios.get(`${apiBase}/roles`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(res => { if (res.data?.success) setAvailableRoles(res.data.data || []); })
+        .catch(err => console.error('Failed to fetch roles', err));
+        
+      axios.get(`${apiBase}/onboarding`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(res => { if (res.data?.success) setAvailableProfiles(res.data.data || []); })
+        .catch(err => console.error('Failed to fetch profiles', err));
+    }
+  }, [token]);
+
+  const handleDelete = async (id: string, name: string) => {
+    const { isConfirmed } = await toast.confirm('Suspend User?', `Are you sure you want to suspend "${name}"? They will lose access to the system.`);
+    if (!isConfirmed) return;
+    setDeletingId(id);
+    try {
+      await axios.delete(`${apiBase}/users/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+      setUsers(prev => prev.map(u => u.id === id ? { ...u, status: 'suspended' } : u));
+      toast.success('User Suspended', `The user ${name} has been suspended.`);
+    } catch (err: any) {
+      toast.error('Failed to suspend user', err.response?.data?.message || 'An error occurred.');
+    } finally { setDeletingId(null); }
+  };
+
+  const handleForceDelete = async (id: string, name: string) => {
+    const { isConfirmed } = await toast.confirm(
+      'Force Delete User?',
+      `WARNING: Are you sure you want to PERMANENTLY delete "${name}"? All their data will be wiped. This CANNOT be undone.`
+    );
+    if (!isConfirmed) return;
+    setForceDeletingId(id);
+    try {
+      await axios.delete(`${apiBase}/users/${id}?hard=true`, { headers: { Authorization: `Bearer ${token}` } });
+      setUsers(prev => prev.filter(u => u.id !== id));
+      toast.success('User Deleted', `The user ${name} has been permanently deleted.`);
+    } catch (err: any) {
+      toast.error('Failed to force delete user', err.response?.data?.message || 'An error occurred.');
+    } finally { setForceDeletingId(null); }
+  };
+
+  const handleSendInvite = async () => {
+    if (!inviteEmail.trim()) return toast.warning('Email required', 'Please provide an email address.');
+    setSendingInvite(true);
+    try {
+      await axios.post(`${apiBase}/auth/invite`, { 
+        email: inviteEmail, 
+        role: inviteRole,
+        onboarding_profile_id: inviteProfileId || undefined
+      }, { headers: { Authorization: `Bearer ${token}` } });
+      toast.success('Invitation Sent', 'The invitation was sent successfully!');
+      setShowInviteModal(false);
+      setInviteEmail('');
+      setInviteRole('staff');
+      setInviteProfileId('');
+    } catch (err: any) {
+      toast.error('Failed to send invite', err.response?.data?.message || 'An error occurred.');
+    } finally {
+      setSendingInvite(false);
+    }
+  };
+
+  const handleCreateUser = async () => {
+    if (!newEmail.trim()) return toast.warning('Email required', 'Please provide an email address.');
+    setSavingUser(true);
+    try {
+      const payload = {
+        first_name: newFirstName,
+        last_name: newLastName,
+        email: newEmail,
+        status: newStatus,
+        roleIds: Array.from(newSelectedRoles)
+      };
+      await axios.post(`${apiBase}/users`, payload, { headers: { Authorization: `Bearer ${token}` } });
+      toast.success('User Created', 'The user has been successfully created.');
+      setShowNewUserModal(false);
+      setNewFirstName('');
+      setNewLastName('');
+      setNewEmail('');
+      setNewStatus('active');
+      setNewSelectedRoles(new Set());
+      fetchUsers(); // Refresh the list
+    } catch (err: any) {
+      toast.error('Failed to create user', err.response?.data?.message || 'An error occurred.');
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  const toggleNewRole = (roleId: string) => {
+    setNewSelectedRoles(prev => {
+      const next = new Set(prev);
+      next.has(roleId) ? next.delete(roleId) : next.add(roleId);
+      return next;
+    });
+  };
+
+  const filtered = useMemo(() => users.filter(u => {
+    const term = search.toLowerCase();
+    const matchSearch = search === '' ||
+      (u.first_name || '').toLowerCase().includes(term) ||
+      (u.last_name || '').toLowerCase().includes(term) ||
+      u.email.toLowerCase().includes(term);
+    const matchStatus = statusFilter === 'all' || u.status === statusFilter;
+    return matchSearch && matchStatus;
+  }), [users, search, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  useEffect(() => { setPage(1); }, [search, statusFilter]);
+
+  if (!authUser) {
+    if (!authUser) {
+    return (
+      <div className="min-h-screen bg-off-white flex items-center justify-center">
+        <div className="font-mono text-xs uppercase tracking-widest text-ink-4 animate-pulse">Loading...</div>
+      </div>
+    );
+  }
+
+  return (
+      <div className="min-h-screen bg-off-white flex items-center justify-center">
+        <div className="font-mono text-xs uppercase tracking-widest text-ink-4 animate-pulse">Loading...</div>
+      </div>
+    );
+  }
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'active': return <span className="badge badge-active">Active</span>;
+      case 'suspended': return <span className="badge badge-suspended">Suspended</span>;
+      case 'inactive': return <span className="badge badge-invited">Inactive</span>;
+      case 'pending': return <span className="badge badge-invited">Pending</span>;
+      default: return <span className="badge badge-invited">{status}</span>;
+    }
+  };
+
+  return (
+    <DashboardShell user={authUser} accentColor="bg-[#C0392B]/10 text-[#C0392B]" role="Admin" activeNav="team">
+
+
+          {/* Page heading */}
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h1 className="font-body text-2xl font-light text-ink">User Management</h1>
+              <p className="font-mono text-xs text-ink-4 uppercase tracking-widest mt-1">Team · Directory</p>
+            </div>
+            <div className="flex gap-3">
+              {authUser.permissions.includes('invite_user') && (
+                <button 
+                  onClick={() => setShowInviteModal(true)} 
+                  className="btn-ghost text-xs gap-2 border border-stone/60"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Invite User
+                </button>
+              )}
+              {authUser.permissions.includes('create_user') && (
+                <button 
+                  onClick={() => setShowNewUserModal(true)} 
+                  className="btn-primary text-xs gap-2"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New User
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Toolbar */}
+          <div className="flex items-center justify-end gap-3 mb-5">
+            {/* Filter */}
+            <div className="relative">
+              <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-4 pointer-events-none" />
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+                className="input-field pl-9 pr-8 text-sm appearance-none cursor-pointer w-44 font-mono text-xs"
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="pending">Pending</option>
+                <option value="suspended">Suspended</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+            {/* Search */}
+            <div className="relative w-[280px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-4 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search users..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="input-field w-full pl-9 text-sm"
+              />
+            </div>
+          </div>
+
+          {/* Table */}
+          <div className="bg-white rounded-xl border border-stone/60 shadow-sm overflow-hidden">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-stone/60 bg-fog">
+                  <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4">User</th>
+                  <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden sm:table-cell">Contact</th>
+                  <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden md:table-cell">Roles</th>
+                  <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden lg:table-cell">Status</th>
+                  <th className="px-5 py-3" />
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  Array.from({ length: 4 }).map((_, i) => (
+                    <tr key={i} className="border-b border-stone/30">
+                      <td className="px-5 py-4"><div className="h-4 bg-stone/40 rounded animate-pulse w-32" /></td>
+                      <td className="px-5 py-4 hidden sm:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-40" /></td>
+                      <td className="px-5 py-4 hidden md:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-24" /></td>
+                      <td className="px-5 py-4 hidden lg:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-16" /></td>
+                      <td className="px-5 py-4" />
+                    </tr>
+                  ))
+                ) : paginated.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-16 text-center">
+                      <UserIcon className="w-8 h-8 text-stone mx-auto mb-3" />
+                      <p className="font-mono text-xs uppercase tracking-wider text-ink-4">
+                        {search || statusFilter !== 'all' ? 'No users match your search' : 'No users found'}
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  paginated.map((u, idx) => {
+                    const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ') || 'Unnamed User';
+                    const initials = (u.first_name?.[0] || '') + (u.last_name?.[0] || '');
+                    return (
+                      <tr key={u.id}
+                        className={`border-b border-stone/30 last:border-0 hover:bg-fog/50 transition-colors ${idx % 2 === 0 ? '' : 'bg-fog/20'}`}
+                      >
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-slate-light/20 flex items-center justify-center text-slate-dark font-mono text-xs font-medium shrink-0">
+                              {initials || '?'}
+                            </div>
+                            <div>
+                              <div className="font-body font-medium text-ink truncate max-w-[150px]">{fullName}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 text-ink-4 text-xs font-mono hidden sm:table-cell max-w-[200px] truncate">
+                          {u.email}
+                        </td>
+                        <td className="px-5 py-4 hidden md:table-cell">
+                          <div className="flex flex-wrap gap-1">
+                            {u.roles?.length > 0 ? (
+                              u.roles.map(r => (
+                                <span key={r.id} className="badge badge-invited capitalize">{r.name}</span>
+                              ))
+                            ) : (
+                              <span className="badge badge-invited text-stone">None</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 hidden lg:table-cell">
+                          {getStatusBadge(u.status)}
+                        </td>
+                        <td className="px-5 py-4">
+                          <div className="flex items-center justify-end gap-1">
+                            {authUser.permissions.includes('edit_user') && (
+                              <Link href={`/dashboard/admin/users/${u.id}`}
+                                className="btn-ghost h-8 w-8 px-0 rounded-lg flex items-center justify-center text-ink-4 hover:text-ink"
+                                title="Edit user"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </Link>
+                            )}
+                            {authUser.permissions.includes('delete_user') && u.email !== authUser.email && u.status !== 'suspended' && (
+                              <button onClick={() => handleDelete(u.id, fullName)}
+                                disabled={deletingId === u.id}
+                                className="btn-destructive h-8 w-8 px-0 rounded-lg flex items-center justify-center disabled:opacity-40"
+                                title="Suspend user"
+                              >
+                                {deletingId === u.id
+                                  ? <span className="w-3.5 h-3.5 border-2 border-red-400 border-t-transparent rounded-full animate-spin" />
+                                  : <Trash2 className="w-3.5 h-3.5" />}
+                              </button>
+                            )}
+                            {authUser.permissions.includes('delete_user') && u.email !== authUser.email && u.status === 'suspended' && (
+                              <button onClick={() => handleForceDelete(u.id, fullName)}
+                                disabled={forceDeletingId === u.id}
+                                className="btn-destructive h-8 px-2 rounded-lg flex items-center justify-center disabled:opacity-40 bg-red-600 hover:bg-red-700 text-white gap-2"
+                                title="Permanently delete user"
+                              >
+                                {forceDeletingId === u.id
+                                  ? <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                  : <Trash2 className="w-3.5 h-3.5" />}
+                                <span className="text-xs font-medium">Force Delete</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+
+            {/* Pagination footer */}
+            {!loading && filtered.length > 0 && (
+              <div className="px-5 py-3 border-t border-stone/40 flex items-center justify-between bg-fog/30">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-ink-4">
+                  {filtered.length} user{filtered.length !== 1 ? 's' : ''}
+                  {(search || statusFilter !== 'all') && ' · filtered'}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
+                    className="btn-ghost h-7 w-7 px-0 rounded flex items-center justify-center disabled:opacity-30"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
+                    <button key={p} onClick={() => setPage(p)}
+                      className={`h-7 w-7 rounded font-mono text-[11px] flex items-center justify-center transition-colors ${
+                        p === page ? 'bg-slate-dark text-white' : 'text-ink-4 hover:bg-fog hover:text-ink'
+                      }`}
+                    >{p}</button>
+                  ))}
+                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+                    className="btn-ghost h-7 w-7 px-0 rounded flex items-center justify-center disabled:opacity-30"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+        {/* Invite Modal Overlay */}
+        {showInviteModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div 
+              className="absolute inset-0 bg-slate-dark/40 backdrop-blur-[2px] transition-opacity"
+              onClick={() => !sendingInvite && setShowInviteModal(false)}
+            />
+            <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border border-stone/30">
+              <div className="px-6 py-4 border-b border-stone/30 flex items-center justify-between bg-off-white">
+                <h2 className="font-body text-lg font-medium text-ink">Invite New User</h2>
+                <button 
+                  onClick={() => setShowInviteModal(false)} 
+                  disabled={sendingInvite}
+                  className="text-ink-4 hover:text-ink transition-colors disabled:opacity-50"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-6 space-y-5">
+                <p className="font-mono text-xs text-ink-4 leading-relaxed">
+                  Send an email invitation containing a secure registration link. The user will be assigned the chosen role upon signup.
+                </p>
+                <div>
+                  <label className="input-label">Email Address</label>
+                  <input
+                    type="email"
+                    value={inviteEmail}
+                    onChange={e => setInviteEmail(e.target.value)}
+                    placeholder="colleague@example.com"
+                    className="input-field w-full text-sm"
+                    disabled={sendingInvite}
+                  />
+                </div>
+                <div>
+                  <label className="input-label">Initial Role</label>
+                  <select
+                    value={inviteRole}
+                    onChange={e => setInviteRole(e.target.value)}
+                    className="input-field w-full text-sm cursor-pointer capitalize"
+                    disabled={sendingInvite}
+                  >
+                    {availableRoles.map(role => (
+                      <option key={role.id} value={role.name}>{role.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="input-label">Onboarding Profile</label>
+                  <select
+                    value={inviteProfileId}
+                    onChange={e => setInviteProfileId(e.target.value)}
+                    className="input-field w-full text-sm cursor-pointer"
+                    disabled={sendingInvite}
+                  >
+                    <option value="">Default Onboarding</option>
+                    {availableProfiles.map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="px-6 py-4 border-t border-stone/30 bg-off-white flex justify-end gap-3">
+                <button 
+                  onClick={() => setShowInviteModal(false)} 
+                  disabled={sendingInvite}
+                  className="btn-ghost text-sm disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleSendInvite} 
+                  disabled={sendingInvite || !inviteEmail.trim()}
+                  className="btn-primary text-sm gap-2 disabled:opacity-50"
+                >
+                  {sendingInvite ? <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  {sendingInvite ? 'Sending...' : 'Send Invitation'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Create New User Modal Overlay */}
+        {showNewUserModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div 
+              className="absolute inset-0 bg-slate-dark/40 backdrop-blur-[2px] transition-opacity"
+              onClick={() => !savingUser && setShowNewUserModal(false)}
+            />
+            <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-stone/30">
+              <div className="px-6 py-4 border-b border-stone/30 flex items-center justify-between bg-off-white shrink-0">
+                <h2 className="font-body text-lg font-medium text-ink">Create New User</h2>
+                <button 
+                  onClick={() => setShowNewUserModal(false)} 
+                  disabled={savingUser}
+                  className="text-ink-4 hover:text-ink transition-colors disabled:opacity-50"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-6 overflow-y-auto space-y-6">
+                <div>
+                  <h3 className="input-label mb-4">User Details</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="input-label text-xs">First Name</label>
+                      <input
+                        type="text"
+                        value={newFirstName}
+                        onChange={e => setNewFirstName(e.target.value)}
+                        placeholder="John"
+                        className="input-field w-full text-sm"
+                        disabled={savingUser}
+                      />
+                    </div>
+                    <div>
+                      <label className="input-label text-xs">Last Name</label>
+                      <input
+                        type="text"
+                        value={newLastName}
+                        onChange={e => setNewLastName(e.target.value)}
+                        placeholder="Doe"
+                        className="input-field w-full text-sm"
+                        disabled={savingUser}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="input-label text-xs">Email Address *</label>
+                      <input
+                        type="email"
+                        value={newEmail}
+                        onChange={e => setNewEmail(e.target.value)}
+                        placeholder="john@example.com"
+                        className="input-field w-full text-sm"
+                        disabled={savingUser}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="input-label text-xs">Initial Status</label>
+                      <select
+                        value={newStatus}
+                        onChange={e => setNewStatus(e.target.value)}
+                        className="input-field w-full text-sm cursor-pointer capitalize"
+                        disabled={savingUser}
+                      >
+                        <option value="active">Active</option>
+                        <option value="pending">Pending</option>
+                        <option value="suspended">Suspended</option>
+                        <option value="inactive">Inactive</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border-t border-stone/30 pt-6">
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="input-label mb-0">Role Assignment</h3>
+                    <p className="font-mono text-[10px] text-ink-4 uppercase tracking-wider">
+                      {newSelectedRoles.size} selected
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {availableRoles.map(role => {
+                      const checked = newSelectedRoles.has(role.id);
+                      return (
+                        <label
+                          key={role.id}
+                          className="flex items-center gap-3 cursor-pointer group px-3 py-2.5 rounded-lg hover:bg-fog transition-colors border border-stone/30 hover:border-stone/60"
+                        >
+                          <div
+                            className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${
+                              checked ? 'bg-olive border-olive' : 'border-stone group-hover:border-slate-light'
+                            }`}
+                          >
+                            {checked && <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />}
+                          </div>
+                          <input
+                            type="checkbox"
+                            className="sr-only"
+                            checked={checked}
+                            onChange={() => toggleNewRole(role.id)}
+                            disabled={savingUser}
+                          />
+                          <div className="font-body text-sm font-medium text-ink capitalize truncate">
+                            {role.name}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+              <div className="px-6 py-4 border-t border-stone/30 bg-off-white flex justify-end gap-3 shrink-0">
+                <button 
+                  onClick={() => setShowNewUserModal(false)} 
+                  disabled={savingUser}
+                  className="btn-ghost text-sm disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleCreateUser} 
+                  disabled={savingUser || !newEmail.trim()}
+                  className="btn-primary text-sm gap-2 disabled:opacity-50"
+                >
+                  {savingUser ? <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  {savingUser ? 'Creating...' : 'Create User'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+    </DashboardShell>
+  );
+}

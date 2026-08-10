@@ -1,0 +1,223 @@
+'use client';
+
+import { useState, useEffect, use } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useRouter } from 'next/navigation';
+import { authApi } from '@/lib/auth';
+import { AxiosError } from 'axios';
+import { Layers, CheckCircle2, Circle } from 'lucide-react';
+import { toast } from '@/lib/toast';
+
+const inviteRegisterSchema = z.object({
+  password: z.string()
+    .min(8, 'Password must be at least 8 characters.')
+    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter.')
+    .regex(/[0-9]/, 'Password must contain at least one number.')
+    .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character.'),
+  confirmPassword: z.string().min(1, 'Please confirm your password.'),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
+});
+
+type InviteRegisterForm = z.infer<typeof inviteRegisterSchema>;
+
+export default function InvitePage({ params }: { params: Promise<{ token: string }> | { token: string } }) {
+  const router = useRouter();
+  const resolvedParams = params instanceof Promise ? use(params) : params;
+  const token = resolvedParams.token as string;
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [inviteState, setInviteState] = useState<'valid' | 'invalid' | 'used' | 'expired'>('valid');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [debugMsg, setDebugMsg] = useState('');
+
+  const { register, handleSubmit, watch, formState: { errors } } = useForm<InviteRegisterForm>({
+    resolver: zodResolver(inviteRegisterSchema)
+  });
+
+  const passwordValue = watch('password', '');
+
+  const passwordConditions = [
+    { label: 'At least 8 characters', met: passwordValue.length >= 8 },
+    { label: 'At least one uppercase letter', met: /[A-Z]/.test(passwordValue) },
+    { label: 'At least one number', met: /[0-9]/.test(passwordValue) },
+    { label: 'At least one special character', met: /[^A-Za-z0-9]/.test(passwordValue) },
+  ];
+
+  useEffect(() => {
+    const validateToken = async () => {
+      setDebugMsg('validateToken started');
+      try {
+        const res = await authApi.validateInvite(token);
+        setDebugMsg('authApi.validateInvite succeeded');
+        setInviteEmail(res.data?.email || res.email || '');
+        setInviteState('valid');
+      } catch (err) {
+        setDebugMsg('authApi.validateInvite failed: ' + String(err));
+        const error = err as AxiosError<{ message: string }>;
+        const msg = error.response?.data?.message?.toLowerCase() || '';
+        
+        if (msg.includes('used')) setInviteState('used');
+        else if (msg.includes('expired')) setInviteState('expired');
+        else setInviteState('invalid');
+      } finally {
+        setDebugMsg(prev => prev + ' | finally running');
+        setIsLoading(false);
+      }
+    };
+
+    if (token) {
+      setDebugMsg('token is truthy, calling validateToken');
+      validateToken();
+    } else {
+      setIsLoading(false);
+      setInviteState('invalid');
+    }
+  }, [token]);
+
+  const onSubmit = async (data: InviteRegisterForm) => {
+    setIsSubmitting(true);
+    try {
+      await authApi.registerViaInvite({
+        token,
+        password: data.password,
+        first_name: 'Invited',
+        last_name: 'User',
+      });
+      toast.success('Registration Complete', 'You can now log in to Kaizen OS.');
+      router.push('/dashboard');
+    } catch (err) {
+      const error = err as AxiosError<{ message: string; errors?: { msg: string }[] }>;
+      if (error.response?.data?.errors && error.response.data.errors.length > 0) {
+        toast.error('Registration Failed', error.response.data.errors[0].msg);
+      } else {
+        toast.error('Registration Failed', error.response?.data?.message || 'Registration failed. Please try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex w-full min-h-screen bg-off-white">
+      {/* Left Panel */}
+      <div className="hidden lg:flex w-1/2 bg-slate-dark text-white p-12 flex-col justify-between">
+        <div className="flex flex-col gap-6 mt-12">
+          {/* Wordmark Lockup */}
+          <div className="flex items-center gap-4">
+            <Layers className="w-10 h-10 text-white" strokeWidth={1.5} />
+            <h1 className="font-display text-5xl uppercase tracking-tight text-white">
+              KAIZEN OS
+            </h1>
+          </div>
+          
+          <div>
+            <div className="font-mono text-xs uppercase text-slate-light mb-8">
+              INVITATION TO JOIN
+            </div>
+            
+            <p className="font-body italic text-white/90 text-xl leading-relaxed max-w-md">
+              Complete your registration to access the premium operations platform designed for absolute clarity.
+            </p>
+          </div>
+        </div>
+
+        <div className="font-mono text-xs text-slate-light flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-olive animate-pulse" />
+          System Online. Awaiting registration.
+        </div>
+      </div>
+
+      {/* Right Panel */}
+      <div className="w-full lg:w-1/2 bg-off-white flex flex-col justify-center px-8 sm:px-16 lg:px-24">
+        <div className="w-full max-w-md mx-auto">
+          
+          <div className="bg-white rounded-xl shadow-sm border border-slate-light/20 p-8">
+            <div className="mb-8">
+              <h2 className="text-2xl font-display uppercase tracking-tight text-ink mb-2">Accept Invitation</h2>
+              <p className="text-sm font-body text-ink-3">Set up your profile and security credentials.</p>
+            </div>
+
+            {isLoading ? (
+              <div className="font-mono text-sm text-ink-4 animate-pulse">Validating invitation token...</div>
+            ) : inviteState !== 'valid' ? (
+              <div className="bg-fog border-l-4 border-[#C0392B] rounded-r-md p-5 text-left font-mono text-sm text-ink leading-relaxed">
+                <div className="text-[9px] uppercase tracking-[0.16em] text-ink-4 mb-3">SYSTEM &middot; RESPONSE</div>
+                <span className="font-medium text-[#C0392B]">
+                  {inviteState === 'expired' ? 'INVITE_EXPIRED' : inviteState === 'used' ? 'INVITE_USED' : 'INVITE_INVALID'}
+                </span>
+                <br />
+                {inviteState === 'expired' && '/ This invite link has expired. Contact admin for a new one.'}
+                {inviteState === 'used' && '/ This invite link has already been used to register an account.'}
+                {inviteState === 'invalid' && '/ The provided invite token is invalid or does not exist.'}
+                
+                <div className="mt-6">
+                  <button onClick={() => router.push('/login')} className="btn-secondary w-full text-xs">
+                    Return to Login
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+                
+                {/* Removed server error display as it is now a toast */}
+
+                <div>
+                  <label className="input-label">Email address</label>
+                  <input
+                    type="email"
+                    value={inviteEmail}
+                    disabled
+                    className="input-field w-full opacity-60 cursor-not-allowed bg-fog text-ink-4"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="password" className="input-label">Create Password</label>
+                  <input
+                    id="password"
+                    type="password"
+                    {...register('password')}
+                    className="input-field w-full"
+                  />
+                  <div className="mt-3 space-y-1.5">
+                    {passwordConditions.map((condition, idx) => (
+                      <div key={idx} className={`flex items-center gap-2 text-xs font-mono ${condition.met ? 'text-green-600' : 'text-ink-4'}`}>
+                        {condition.met ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
+                        <span>{condition.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {errors.password && <p className="mt-2 text-xs text-red-500 font-body">{errors.password.message}</p>}
+                </div>
+
+                <div>
+                  <label htmlFor="confirmPassword" className="input-label">Confirm Password</label>
+                  <input
+                    id="confirmPassword"
+                    type="password"
+                    {...register('confirmPassword')}
+                    className="input-field w-full"
+                  />
+                  {errors.confirmPassword && <p className="mt-1 text-xs text-red-500 font-body">{errors.confirmPassword.message}</p>}
+                </div>
+
+                <div className="pt-2">
+                  <button type="submit" disabled={isSubmitting} className="btn-primary w-full">
+                    {isSubmitting ? 'Creating Account...' : 'Complete Registration'}
+                  </button>
+                </div>
+
+              </form>
+            )}
+          </div>
+
+        </div>
+      </div>
+    </div>
+  );
+}
