@@ -268,6 +268,12 @@ export default function UsersPage() {
 
   const [activeTab, setActiveTab] = useState<'users' | 'invites'>('users');
 
+  useEffect(() => {
+    if (authUser && !authUser.permissions.includes('view_user') && activeTab === 'users') {
+      setActiveTab('invites');
+    }
+  }, [authUser, activeTab]);
+
   const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
   const [availableProfiles, setAvailableProfiles] = useState<OnboardingProfile[]>([]);
   const [availablePolicyCategories, setAvailablePolicyCategories] = useState<string[]>([]);
@@ -682,13 +688,15 @@ export default function UsersPage() {
 
           {/* Tabs */}
           <div className="flex border-b border-stone/30 mb-6 gap-6">
-            <button
-              onClick={() => setActiveTab('users')}
-              className={`pb-3 text-sm font-medium transition-colors relative ${activeTab === 'users' ? 'text-ink' : 'text-ink-4 hover:text-ink-3'}`}
-            >
-              Users
-              {activeTab === 'users' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-olive rounded-t" />}
-            </button>
+            {authUser?.permissions.includes('view_user') && (
+              <button
+                onClick={() => setActiveTab('users')}
+                className={`pb-3 text-sm font-medium transition-colors relative ${activeTab === 'users' ? 'text-ink' : 'text-ink-4 hover:text-ink-3'}`}
+              >
+                Users
+                {activeTab === 'users' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-olive rounded-t" />}
+              </button>
+            )}
             <button
               onClick={() => setActiveTab('invites')}
               className={`pb-3 text-sm font-medium transition-colors relative ${activeTab === 'invites' ? 'text-ink' : 'text-ink-4 hover:text-ink-3'}`}

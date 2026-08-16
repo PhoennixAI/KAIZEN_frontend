@@ -63,7 +63,7 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
       // JWT payload only has { sub, email, roles, permissions } — use email prefix as name fallback.
       const emailName = (payload.email || '').split('@')[0] || 'User';
       queueMicrotask(() => {
-        setUser({ first_name: emailName, last_name: '', email: payload.email || '', roles: userRoles, permissions: payload.permissions || [], avatar_url: null });
+        setUser({ id: payload.sub, first_name: emailName, last_name: '', email: payload.email || '', roles: userRoles, permissions: payload.permissions || [], avatar_url: null });
       });
 
       // ── Silently enrich with full name from /auth/me in the background ──
@@ -122,8 +122,8 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
               : null;
 
             setUser((prev) => prev
-              ? { ...prev, first_name: u.first_name || prev.first_name, last_name: u.last_name || prev.last_name, roles: freshRoles, permissions: freshPermissions, avatar_url: fullAvatarUrl }
-              : { first_name: u.first_name || 'User', last_name: u.last_name || '', email: u.email || '', roles: freshRoles, permissions: freshPermissions, avatar_url: fullAvatarUrl }
+              ? { ...prev, id: u.id || prev.id, first_name: u.first_name || prev.first_name, last_name: u.last_name || prev.last_name, roles: freshRoles, permissions: freshPermissions, avatar_url: fullAvatarUrl }
+              : { id: u.id, first_name: u.first_name || 'User', last_name: u.last_name || '', email: u.email || '', roles: freshRoles, permissions: freshPermissions, avatar_url: fullAvatarUrl }
             );
           }
         })

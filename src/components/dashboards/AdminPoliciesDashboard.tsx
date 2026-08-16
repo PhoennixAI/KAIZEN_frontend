@@ -8,7 +8,7 @@ import { LoadingScreen } from './DashboardShell';
 import { PolicyItem, PolicyAnalyticsItem, PolicyCategory } from './types';
 
 export function AdminPoliciesDashboard() {
-  const user = useAuthUser('admin');
+  const user = useAuthUser('admin', 'view_policies');
   const [policies, setPolicies] = useState<PolicyItem[]>([]);
   const [analytics, setAnalytics] = useState<PolicyAnalyticsItem[]>([]);
   const [categories, setCategories] = useState<PolicyCategory[]>([]);
@@ -194,12 +194,14 @@ export function AdminPoliciesDashboard() {
             <h1 className="font-body text-2xl font-light text-ink dark:text-off-white">Policy &amp; Compliance Management</h1>
             <p className="font-mono text-xs text-ink-4 uppercase tracking-widest mt-1">Manage company handbooks, ethics, and e-signatures</p>
           </div>
-          <button
-            onClick={handleOpenCreate}
-            className="bg-slate-dark hover:bg-ink dark:bg-olive dark:hover:bg-olive-dark text-white font-mono text-xs uppercase tracking-wider px-4 py-2.5 rounded-lg flex items-center gap-2 font-medium shadow-xs transition-colors"
-          >
-            <Plus className="w-4 h-4" /> ADD NEW POLICY
-          </button>
+          {user?.permissions.includes('create_policy') && (
+            <button
+              onClick={handleOpenCreate}
+              className="bg-slate-dark hover:bg-ink dark:bg-olive dark:hover:bg-olive-dark text-white font-mono text-xs uppercase tracking-wider px-4 py-2.5 rounded-lg flex items-center gap-2 font-medium shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" /> ADD NEW POLICY
+            </button>
+          )}
         </div>
 
         {/* Analytics Grid */}
@@ -322,34 +324,40 @@ export function AdminPoliciesDashboard() {
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={async () => {
-                                  const token = localStorage.getItem('kaizen_access_token');
-                                  await fetch(`${apiBase}/policies/${p.id}`, {
-                                    method: 'PUT',
-                                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                                    body: JSON.stringify({ ...p, is_published: !p.is_published })
-                                  });
-                                  reloadAdminPolicies();
-                                }}
-                                className="px-2 py-1 bg-stone/10 hover:bg-stone/20 dark:hover:bg-stone/5 text-[10px] font-mono rounded text-ink-4 uppercase"
-                              >
-                                {p.is_published ? 'Unpublish' : 'Publish'}
-                              </button>
-                              <button
-                                onClick={() => handleOpenEdit(p)}
-                                className="p-1.5 text-ink-4 hover:text-slate-dark dark:hover:text-off-white transition-colors"
-                                title="Edit policy"
-                              >
-                                <Edit3 className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => handleDelete(p.id)}
-                                className="p-1.5 text-ink-4 hover:text-red-600 transition-colors"
-                                title="Delete policy"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              {user?.permissions.includes('edit_policy') && (
+                                <button
+                                  onClick={async () => {
+                                    const token = localStorage.getItem('kaizen_access_token');
+                                    await fetch(`${apiBase}/policies/${p.id}`, {
+                                      method: 'PUT',
+                                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                      body: JSON.stringify({ ...p, is_published: !p.is_published })
+                                    });
+                                    reloadAdminPolicies();
+                                  }}
+                                  className="px-2 py-1 bg-stone/10 hover:bg-stone/20 dark:hover:bg-stone/5 text-[10px] font-mono rounded text-ink-4 uppercase"
+                                >
+                                  {p.is_published ? 'Unpublish' : 'Publish'}
+                                </button>
+                              )}
+                              {user?.permissions.includes('edit_policy') && (
+                                <button
+                                  onClick={() => handleOpenEdit(p)}
+                                  className="p-1.5 text-ink-4 hover:text-slate-dark dark:hover:text-off-white transition-colors"
+                                  title="Edit policy"
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                </button>
+                              )}
+                              {user?.permissions.includes('delete_policy') && (
+                                <button
+                                  onClick={() => handleDelete(p.id)}
+                                  className="p-1.5 text-ink-4 hover:text-red-600 transition-colors"
+                                  title="Delete policy"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

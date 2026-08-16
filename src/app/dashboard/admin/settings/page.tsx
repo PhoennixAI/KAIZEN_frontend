@@ -19,10 +19,18 @@ function AdminSettingsContent() {
   const [activeTab, setActiveTab] = useState<'general' | 'roles' | 'onboarding' | 'policies'>('general');
 
   useEffect(() => {
-    if (tabParam === 'roles' || tabParam === 'onboarding' || tabParam === 'policies' || tabParam === 'general') {
-      setActiveTab(tabParam);
+    if (!user) return;
+    let targetTab = tabParam || 'general';
+    
+    // Redirect if they don't have permission for the requested tab
+    if (targetTab === 'roles' && !user.permissions.includes('view_roles')) targetTab = 'general';
+    if (targetTab === 'onboarding' && !user.permissions.includes('view_onboarding')) targetTab = 'general';
+    if (targetTab === 'policies' && !user.permissions.includes('view_policies')) targetTab = 'general';
+
+    if (['roles', 'onboarding', 'policies', 'general'].includes(targetTab)) {
+      setActiveTab(targetTab as any);
     }
-  }, [tabParam]);
+  }, [tabParam, user]);
 
   const handleTabChange = (tab: 'general' | 'roles' | 'onboarding' | 'policies') => {
     setActiveTab(tab);
@@ -61,50 +69,56 @@ function AdminSettingsContent() {
 
           <div className="px-3 pt-3 pb-1 font-mono text-[10px] uppercase tracking-widest text-ink-4">GOVERNANCE</div>
 
-          <button
-            type="button"
-            onClick={() => handleTabChange('roles')}
-            className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-mono text-sm transition-all duration-200 text-left ${
-              activeTab === 'roles'
-                ? 'bg-[#556970]/15 text-[#556970] dark:text-white font-medium border-l-4 border-[#556970] shadow-2xs'
-                : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-slate-dark/30'
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <Shield className="w-4 h-4" />
-              <span>Roles & Permissions</span>
-            </span>
-          </button>
+          {user?.permissions.includes('view_roles') && (
+            <button
+              type="button"
+              onClick={() => handleTabChange('roles')}
+              className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-mono text-sm transition-all duration-200 text-left ${
+                activeTab === 'roles'
+                  ? 'bg-[#556970]/15 text-[#556970] dark:text-white font-medium border-l-4 border-[#556970] shadow-2xs'
+                  : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-slate-dark/30'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <Shield className="w-4 h-4" />
+                <span>Roles & Permissions</span>
+              </span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => handleTabChange('onboarding')}
-            className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-mono text-sm transition-all duration-200 text-left ${
-              activeTab === 'onboarding'
-                ? 'bg-[#556970]/15 text-[#556970] dark:text-white font-medium border-l-4 border-[#556970] shadow-2xs'
-                : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-slate-dark/30'
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <BookOpen className="w-4 h-4" />
-              <span>Onboarding</span>
-            </span>
-          </button>
+          {user?.permissions.includes('view_onboarding') && (
+            <button
+              type="button"
+              onClick={() => handleTabChange('onboarding')}
+              className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-mono text-sm transition-all duration-200 text-left ${
+                activeTab === 'onboarding'
+                  ? 'bg-[#556970]/15 text-[#556970] dark:text-white font-medium border-l-4 border-[#556970] shadow-2xs'
+                  : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-slate-dark/30'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <BookOpen className="w-4 h-4" />
+                <span>Onboarding</span>
+              </span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => handleTabChange('policies')}
-            className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-mono text-sm transition-all duration-200 text-left ${
-              activeTab === 'policies'
-                ? 'bg-[#556970]/15 text-[#556970] dark:text-white font-medium border-l-4 border-[#556970] shadow-2xs'
-                : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-slate-dark/30'
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <FileText className="w-4 h-4" />
-              <span>Policies</span>
-            </span>
-          </button>
+          {user?.permissions.includes('view_policies') && (
+            <button
+              type="button"
+              onClick={() => handleTabChange('policies')}
+              className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-mono text-sm transition-all duration-200 text-left ${
+                activeTab === 'policies'
+                  ? 'bg-[#556970]/15 text-[#556970] dark:text-white font-medium border-l-4 border-[#556970] shadow-2xs'
+                  : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-slate-dark/30'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <FileText className="w-4 h-4" />
+                <span>Policies</span>
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Right Hand Side Display Panel */}

@@ -51,7 +51,7 @@ export function StaffCalendarDashboard({
   useShell?: boolean;
   requiredRole?: 'staff' | 'admin';
 } = {}) {
-  const user = useAuthUser(requiredRole);
+  const user = useAuthUser(requiredRole, 'view_calendar');
   const [viewMode, setViewMode] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [showAddModal, setShowAddModal] = useState(false);
@@ -140,12 +140,14 @@ export function StaffCalendarDashboard({
 
         if (isAdminUser) {
           try {
-            const [usersRes, deptsRes] = await Promise.all([
-              api.get('/users'),
-              api.get('/departments'),
-            ]);
-            setUserList(usersRes.data?.data || []);
-            setDeptList(deptsRes.data?.data || []);
+            const promises = [];
+            if (user?.permissions?.includes('view_users')) {
+              promises.push(api.get('/users').then(r => setUserList(r.data?.data || [])));
+            }
+            if (user?.permissions?.includes('view_departments')) {
+              promises.push(api.get('/departments').then(r => setDeptList(r.data?.data || [])));
+            }
+            await Promise.all(promises);
           } catch (e) {
             console.error('Failed loading selector lists:', e);
           }
@@ -420,15 +422,17 @@ export function StaffCalendarDashboard({
                 )}
               </div>
 
-              <button
-                onClick={() => {
-                  setNewEventDate(format(currentDate, 'yyyy-MM-dd'));
-                  setShowAddModal(true);
-                }}
-                className="w-full bg-olive hover:bg-olive-dark text-white font-mono text-xs uppercase tracking-wider py-2.5 rounded-lg font-medium transition-colors shadow-xs mt-2"
-              >
-                NEW EVENT
-              </button>
+              {user?.permissions.includes('create_event') && (
+                <button
+                  onClick={() => {
+                    setNewEventDate(format(currentDate, 'yyyy-MM-dd'));
+                    setShowAddModal(true);
+                  }}
+                  className="w-full bg-olive hover:bg-olive-dark text-white font-mono text-xs uppercase tracking-wider py-2.5 rounded-lg font-medium transition-colors shadow-xs mt-2"
+                >
+                  NEW EVENT
+                </button>
+              )}
             </div>
 
             {/* MY CALENDARS Card */}
@@ -437,7 +441,7 @@ export function StaffCalendarDashboard({
                 <h2 className="font-mono text-[11px] uppercase tracking-widest text-ink-4 font-semibold">
                   MY CALENDARS
                 </h2>
-                {isAdminUser && (
+                {user?.permissions.includes('create_calendar') && (
                   <button
                     onClick={() => setShowCreateCalModal(true)}
                     title="Create & Assign Calendar"
@@ -613,15 +617,17 @@ export function StaffCalendarDashboard({
                 >
                   TODAY
                 </button>
-                <button
-                  onClick={() => {
-                    setNewEventDate(format(currentDate, 'yyyy-MM-dd'));
-                    setShowAddModal(true);
-                  }}
-                  className="bg-olive hover:bg-olive-dark text-white font-mono text-xs uppercase tracking-wider px-4 py-1.5 rounded-lg font-medium transition-colors shadow-xs"
-                >
-                  ADD SCHEDULE
-                </button>
+                {user?.permissions.includes('create_event') && (
+                  <button
+                    onClick={() => {
+                      setNewEventDate(format(currentDate, 'yyyy-MM-dd'));
+                      setShowAddModal(true);
+                    }}
+                    className="bg-olive hover:bg-olive-dark text-white font-mono text-xs uppercase tracking-wider px-4 py-1.5 rounded-lg font-medium transition-colors shadow-xs"
+                  >
+                    ADD SCHEDULE
+                  </button>
+                )}
               </div>
             </div>
 
@@ -657,17 +663,21 @@ export function StaffCalendarDashboard({
                           <span className="w-14 text-ink-4 text-right shrink-0 pt-1 font-semibold text-[11px]">{hourStr}</span>
                           <div className="flex-1 min-h-[44px] flex flex-col sm:flex-row gap-3 items-stretch">
                             {hourEvents.length === 0 ? (
-                              <div
-                                onClick={() => {
-                                  setNewEventDate(dateFormatted);
-                                  setNewEventTime(`${hour < 10 ? '0' + hour : hour}:00 - ${hour + 1 < 10 ? '0' + (hour + 1) : hour + 1}:00`);
-                                  setNewEventHour(hour);
-                                  setShowAddModal(true);
-                                }}
-                                className="flex-1 rounded-lg border border-dashed border-stone/30 dark:border-stone/20 hover:border-olive/60 hover:bg-olive/5 dark:hover:bg-olive/10 transition-colors cursor-pointer flex items-center justify-center opacity-0 hover:opacity-100 py-2"
-                              >
-                                <span className="text-[10px] text-olive font-mono">+ Click to add schedule at {hourStr}</span>
-                              </div>
+                              user?.permissions.includes('create_event') ? (
+                                <div
+                                  onClick={() => {
+                                    setNewEventDate(dateFormatted);
+                                    setNewEventTime(`${hour < 10 ? '0' + hour : hour}:00 - ${hour + 1 < 10 ? '0' + (hour + 1) : hour + 1}:00`);
+                                    setNewEventHour(hour);
+                                    setShowAddModal(true);
+                                  }}
+                                  className="flex-1 rounded-lg border border-dashed border-stone/30 dark:border-stone/20 hover:border-olive/60 hover:bg-olive/5 dark:hover:bg-olive/10 transition-colors cursor-pointer flex items-center justify-center opacity-0 hover:opacity-100 py-2"
+                                >
+                                  <span className="text-[10px] text-olive font-mono">+ Click to add schedule at {hourStr}</span>
+                                </div>
+                              ) : (
+                                <div className="flex-1" />
+                              )
                             ) : (
                               hourEvents.map((ev) => (
                                 <div
@@ -723,14 +733,14 @@ export function StaffCalendarDashboard({
                               <div
                                 key={day.toISOString()}
                                 onClick={() => {
-                                  if (dayHourEvents.length === 0) {
+                                  if (dayHourEvents.length === 0 && user?.permissions.includes('create_event')) {
                                     setNewEventDate(dateFormatted);
                                     setNewEventTime(`${hour < 10 ? '0' + hour : hour}:00 - ${hour + 1 < 10 ? '0' + (hour + 1) : hour + 1}:00`);
                                     setNewEventHour(hour);
                                     setShowAddModal(true);
                                   }
                                 }}
-                                className="h-full min-h-[46px] flex flex-col justify-center rounded-md hover:bg-fog/40 dark:hover:bg-slate-dark/30 transition-colors cursor-pointer p-0.5"
+                                className={`h-full min-h-[46px] flex flex-col justify-center rounded-md transition-colors p-0.5 ${(dayHourEvents.length === 0 && user?.permissions.includes('create_event')) ? 'hover:bg-fog/40 dark:hover:bg-slate-dark/30 cursor-pointer' : ''}`}
                               >
                                 {dayHourEvents.map((ev) => (
                                   <div key={ev.id} className={`bg-white dark:bg-ink-2 ${ev.borderStyle || 'border-l-4 border-l-olive'} border border-stone/40 dark:border-stone/30 p-1.5 rounded-md shadow-2xs mb-1 last:mb-0`}>

@@ -14,7 +14,7 @@ const mockInboxData = [
 ];
 
 export function AdminInboxDashboard() {
-  const user = useAuthUser('admin');
+  const user = useAuthUser('admin', 'view_inbox');
   const [activeTab, setActiveTab] = useState<'notifications' | 'capture' | 'mentions'>('notifications');
   const [items, setItems] = useState(mockInboxData);
 

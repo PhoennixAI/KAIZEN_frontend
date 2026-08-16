@@ -294,7 +294,7 @@ function OnboardingProfileModal({
 }
 
 export function AdminOnboardingDashboard() {
-  const user = useAuthUser('admin');
+  const user = useAuthUser('admin', 'view_onboarding');
   const [token, setToken] = useState<string | null>(null);
 
   useEffect(() => {

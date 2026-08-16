@@ -112,9 +112,11 @@ function RoleEditor({
       if (isNew) {
         await axios.post(`${apiBase}/roles`, payload, { headers: { Authorization: `Bearer ${token}` } });
         toast.success('Role Created', `The role "${name}" has been created successfully.`);
+        setTimeout(() => window.location.reload(), 1000);
       } else {
         await axios.put(`${apiBase}/roles/${roleId}`, payload, { headers: { Authorization: `Bearer ${token}` } });
         toast.success('Role Updated', `The role "${name}" has been updated successfully.`);
+        setTimeout(() => window.location.reload(), 1000);
       }
       onSave();
     } catch (err: any) {
@@ -250,7 +252,7 @@ function RoleEditor({
 }
 
 export function AdminRolesDashboard() {
-  const authUser = useAuthUser(undefined, 'view_roles');
+  const authUser = useAuthUser('admin', 'view_roles');
   const user = authUser;
   const [token, setToken] = useState<string | null>(null);
 

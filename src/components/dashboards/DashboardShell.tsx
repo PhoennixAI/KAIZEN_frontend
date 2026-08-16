@@ -1,12 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Layers, LayoutDashboard, FolderKanban, Users, Settings, Bell, LogOut, Activity, User as UserIcon, UserPlus } from 'lucide-react';
+import { Layers, LayoutDashboard, FolderKanban, Users, Settings, Bell, LogOut, Activity, User as UserIcon, UserPlus, FileText, Calendar, Hash, Building2, Compass, Loader2, X } from 'lucide-react';
 import { Home01Icon, Task01Icon, LegalDocument01Icon, UserGroup02Icon, Message01Icon, Calendar01Icon, ArrowDown01Icon, HeadsetIcon, Search02Icon } from 'hugeicons-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { User } from './types';
+import { useMessagesStore } from '@/store/messagesStore';
+import api from '@/lib/api';
+import { useSocket } from '@/hooks/useSocket';
 
 export function LoadingScreen() {
   return (
@@ -15,6 +18,13 @@ export function LoadingScreen() {
     </div>
   );
 }
+
+const getAvatarUrl = (url?: string | null) => {
+  if (!url) return null;
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002/api').replace('/api', '');
+  return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
+};
 
 export function DashboardShell({
   user,
@@ -33,14 +43,110 @@ export function DashboardShell({
   const router = useRouter();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   
   const [showTeamDropdown, setShowTeamDropdown] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
 
-  const formattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const [searchQuery, setSearchQuery] = useState('');
+  const teamTimeout = useRef<any>(null);
+  const notifTimeout = useRef<any>(null);
+  const userTimeout = useRef<any>(null);
 
+  const handleMouseEnter = (setter: (val: boolean) => void, timeoutRef: React.MutableRefObject<any>) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    setter(true);
+  };
+  const handleMouseLeave = (setter: (val: boolean) => void, timeoutRef: React.MutableRefObject<any>) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+    }
+    timeoutRef.current = setTimeout(() => {
+      setter(false);
+      timeoutRef.current = null;
+    }, 350);
+  };
+  const [searchResults, setSearchResults] = useState<{
+    users: any[];
+    channels: any[];
+    policies: any[];
+    departments: any[];
+    calendars: any[];
+    onboarding: any[];
+  }>({ users: [], channels: [], policies: [], departments: [], calendars: [], onboarding: [] });
+  const [isSearching, setIsSearching] = useState(false);
+  const { getTotalUnread, setChannels, setDmUsers, channels, incrementUnreadChannel, incrementUnreadDm } = useMessagesStore();
+  const socket = useSocket(user?.id);
+
+  // Fetch initial counts
+  useEffect(() => {
+    const fetchCounts = async () => {
+      if (!user?.permissions?.includes('view_messages')) return;
+      try {
+        if (channels.length > 0) return;
+        const [channelsRes, usersRes] = await Promise.all([
+          api.get('/messages/channels'),
+          api.get('/messages/users')
+        ]);
+        setChannels(channelsRes.data.data);
+        setDmUsers(usersRes.data.data);
+      } catch (err) {
+        console.error('Failed to load unread counts', err);
+      }
+    };
+    fetchCounts();
+  }, [channels.length, setChannels, setDmUsers, user?.permissions]);
+
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(async () => {
+      if (searchQuery.trim().length > 0) {
+        setIsSearching(true);
+        try {
+          const res = await api.get(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+          setSearchResults(res.data);
+        } catch (error) {
+          console.error('Search error', error);
+        } finally {
+          setIsSearching(false);
+        }
+      } else {
+        setSearchResults({ users: [], channels: [], policies: [], departments: [], calendars: [], onboarding: [] });
+      }
+    }, 300);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchQuery]);
+
+  // Global socket listener for unread badge
+  useEffect(() => {
+    if (!socket || pathname === '/dashboard/admin/messages') return;
+
+    const handleNewGlobalMessage = (msg: any) => {
+      if (msg.channel_id) {
+        incrementUnreadChannel(String(msg.channel_id));
+      } else if (msg.receiver_id) {
+        const senderId = String(msg.sender_id) === String(user?.id) ? String(msg.receiver_id) : String(msg.sender_id);
+        incrementUnreadDm(senderId);
+      }
+    };
+
+    socket.on('new_message', handleNewGlobalMessage);
+    return () => {
+      socket.off('new_message', handleNewGlobalMessage);
+    };
+  }, [socket, pathname, incrementUnreadChannel, incrementUnreadDm, user?.id]);
+
+  const formattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  
+  // Calculate dynamic breadcrumb based on URL
+  const pathParts = pathname?.split('/').filter(Boolean) || [];
+  const currentPageRaw = pathParts.length > 2 ? pathParts[2] : (pathParts.length > 1 ? pathParts[1] : 'Home');
+  const currentPage = currentPageRaw.charAt(0).toUpperCase() + currentPageRaw.slice(1);
 
   const mockTeamMembers = [
     { initials: 'MS', name: 'Mayah Shobooye', role: 'Designer', bg: 'bg-slate' },
@@ -94,8 +200,8 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
       key: 'top',
       items: [
         { icon: <Home01Icon className="w-4 h-4" />, label: 'Home', href: '/dashboard/admin', key: 'overview' },
-        { icon: <Message01Icon className="w-4 h-4" />, label: 'Inbox', href: '/dashboard/admin/inbox', key: 'inbox', badge: '4' },
-        { icon: <Task01Icon className="w-4 h-4" />, label: 'Ritual', href: '/dashboard/admin/ritual', key: 'ritual' },
+        { icon: <Message01Icon className="w-4 h-4" />, label: 'Inbox', href: '/dashboard/admin/inbox', key: 'inbox', permission: 'view_inbox', badge: '4' },
+        { icon: <Task01Icon className="w-4 h-4" />, label: 'Ritual', href: '/dashboard/admin/ritual', key: 'ritual', permission: 'view_rituals' },
       ],
     },
     {
@@ -116,7 +222,7 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
             { label: 'Analytics', href: '#', key: 'pipeline-analytics' },
           ],
         },
-        { icon: <Calendar01Icon className="w-4 h-4" />, label: 'Calendar', href: '/dashboard/admin/calendar', key: 'calendar' },
+        { icon: <Calendar01Icon className="w-4 h-4" />, label: 'Calendar', href: '/dashboard/admin/calendar', key: 'calendar', permission: 'view_calendar' },
       ],
     },
     {
@@ -126,7 +232,7 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
       items: [
         { icon: <UserIcon className="w-4 h-4" />, label: 'Clients', href: '#', key: 'clients' },
         { icon: <UserGroup02Icon className="w-4 h-4" />, label: 'Partners', href: '#', key: 'partners' },
-        { icon: <Users className="w-4 h-4" />, label: 'Team', href: '/dashboard/admin/users', key: 'team', permission: 'view_users' },
+        { icon: <Users className="w-4 h-4" />, label: 'Team', href: '/dashboard/admin/users', key: 'team', permission: 'view_team_directory' },
       ],
     },
     {
@@ -134,7 +240,7 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
       title: 'Command',
       collapsible: true,
       items: [
-        { icon: <Message01Icon className="w-4 h-4" />, label: 'Messages', href: '/dashboard/admin/messages', key: 'messages', badge: '3' },
+        { icon: <Message01Icon className="w-4 h-4" />, label: 'Messages', href: '/dashboard/admin/messages', key: 'messages', permission: 'view_messages', badge: getTotalUnread() > 0 ? String(getTotalUnread()) : undefined },
         { icon: <Activity className="w-4 h-4" />, label: 'Kairos', href: '/dashboard/admin/kairos', key: 'kairos', badge: 'LIVE', badgeType: 'live' },
         { icon: <Activity className="w-4 h-4" />, label: 'Scout', href: '#', key: 'scout', badge: 'LIVE', badgeType: 'live' },
         { icon: <Activity className="w-4 h-4" />, label: 'Scribe', href: '#', key: 'scribe', badge: 'IDLE', badgeType: 'idle' },
@@ -194,8 +300,22 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
 
   return (
     <div className="min-h-screen bg-off-white dark:bg-ink text-ink dark:text-off-white flex">
-      {/* Sidebar - sticky full height with pinned bottom section */}
-      <aside className={`hidden md:flex ${isCollapsed ? 'w-20 px-2' : 'w-64 px-4'} bg-slate-dark flex-col py-6 gap-1 transition-all duration-300 h-screen sticky top-0 overflow-hidden`}>
+      {/* ─── Mobile/Tablet Nav Overlay backdrop ─── */}
+      {isMobileNavOpen && (
+        <div
+          className="fixed inset-0 bg-ink/50 z-40 lg:hidden"
+          onClick={() => setIsMobileNavOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside className={`
+        ${isCollapsed ? 'w-20 px-2' : 'w-64 px-4'}
+        bg-slate-dark flex flex-col py-6 gap-1 transition-all duration-300 h-screen overflow-hidden
+        lg:sticky lg:top-0
+        fixed top-0 left-0 z-50
+        ${isMobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'}
+      `}>
         <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} px-2 mb-4 shrink-0`}>
           {!isCollapsed && (
             <div className="flex items-center gap-2">
@@ -462,11 +582,17 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
                 {/* Avatar Header */}
                 <div className="flex items-center gap-3.5 pb-4">
                   <div className="relative shrink-0">
-                    <div className="w-12 h-12 rounded-full bg-slate-light/30 text-white flex items-center justify-center text-sm font-mono font-medium overflow-hidden border border-white/15 shadow-inner">
-                      {user.avatar_url ? (
-                        <img src={user.avatar_url} alt={user.first_name} className="w-full h-full object-cover" />
-                      ) : (
-                        <>{user.first_name[0]}{user.last_name[0] || ''}</>
+                    <div className="relative w-12 h-12 rounded-full bg-slate-light/30 text-white flex items-center justify-center text-sm font-mono font-medium overflow-hidden border border-white/15 shadow-inner">
+                      <span>{user.first_name?.[0]}{user.last_name?.[0] || ''}</span>
+                      {user.avatar_url && (
+                        <img 
+                          src={getAvatarUrl(user.avatar_url)!} 
+                          alt={user.first_name} 
+                          className="absolute inset-0 w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }} 
+                        />
                       )}
                     </div>
                     <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#47B881] border-2 border-[#50646A]" title="Online" />
@@ -585,11 +711,17 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
           >
             <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'} min-w-0`}>
               <div className="relative shrink-0">
-                <div className="w-8 h-8 rounded-full bg-slate-light/20 text-white flex items-center justify-center text-xs font-mono font-medium overflow-hidden border border-white/10" title={`${user.first_name} ${user.last_name}`}>
-                  {user.avatar_url ? (
-                    <img src={user.avatar_url} alt={user.first_name} className="w-full h-full object-cover" />
-                  ) : (
-                    <>{user.first_name[0]}{user.last_name[0] || ''}</>
+                <div className="relative w-8 h-8 rounded-full bg-slate-light/20 text-white flex items-center justify-center text-xs font-mono font-medium overflow-hidden border border-white/10" title={`${user.first_name} ${user.last_name}`}>
+                  <span>{user.first_name?.[0]}{user.last_name?.[0] || ''}</span>
+                  {user.avatar_url && (
+                    <img 
+                      src={getAvatarUrl(user.avatar_url)!} 
+                      alt={user.first_name} 
+                      className="absolute inset-0 w-full h-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }} 
+                    />
                   )}
                 </div>
                 <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#47B881] border border-slate-dark" />
@@ -610,34 +742,55 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
       </aside>
 
       {/* Main */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="bg-white dark:bg-[#1A1F22] border-b border-stone/60 dark:border-stone/20 px-8 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-mono text-xs">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <header className="bg-white dark:bg-[#1A1F22] border-b border-stone/60 dark:border-stone/20 px-4 md:px-8 py-3.5 flex items-center justify-between">
+          <div className="flex items-center gap-3 font-mono text-xs">
+            {/* Mobile/Tablet hamburger to open main nav */}
+            <button
+              className="lg:hidden p-1.5 rounded-lg hover:bg-stone/10 text-ink-4 hover:text-ink transition-colors shrink-0"
+              onClick={() => setIsMobileNavOpen(true)}
+              title="Open menu"
+              aria-label="Open navigation menu"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
             <span className="font-semibold text-ink dark:text-white tracking-wide">KAIZEN <span className="text-olive">OS</span></span>
-            <span className="text-stone font-medium">/</span>
-            <span className="text-ink-2 dark:text-slate-light font-medium">Home</span>
-            <span className="text-stone font-medium">/</span>
-            <span className="text-ink-4">{formattedDate}</span>
+            <span className="text-stone font-medium hidden sm:inline">/</span>
+            <span className="text-ink-2 dark:text-slate-light font-medium hidden sm:inline">Home</span>
+            <span className="text-stone font-medium hidden sm:inline">/</span>
+            <span className="text-ink-2 dark:text-slate-light font-medium hidden sm:inline">{currentPage}</span>
+            <span className="text-stone font-medium hidden lg:inline">/</span>
+            <span className="text-ink-4 hidden lg:inline">{formattedDate}</span>
           </div>
 
           <div className="flex items-center gap-4 ml-auto">
             {/* Team avatar stack */}
-            <div className="relative">
-              <button onClick={() => setShowTeamDropdown(!showTeamDropdown)} className="hidden sm:flex items-center -space-x-2 focus:outline-none">
+            <div 
+              className="relative" 
+              onMouseEnter={() => handleMouseEnter(setShowTeamDropdown, teamTimeout)} 
+              onMouseLeave={() => handleMouseLeave(setShowTeamDropdown, teamTimeout)}
+            >
+              <button className="hidden sm:flex items-center -space-x-2 focus:outline-none">
                 {mockTeamMembers.slice(0, 3).map((member, i) => (
-                  <div key={i} className={`w-7 h-7 rounded-full ${member.bg} border-2 border-white overflow-hidden text-[10px] text-white flex items-center justify-center font-mono font-medium`} title={member.name}>{member.initials}</div>
+                  <div key={i} className={`w-7 h-7 rounded-full ${member.bg} border-2 border-white dark:border-ink overflow-hidden text-[10px] text-white flex items-center justify-center font-mono font-medium`} title={member.name}>{member.initials}</div>
                 ))}
-                <div className="w-7 h-7 rounded-full bg-stone border-2 border-white text-[9px] text-ink-2 flex items-center justify-center font-mono font-bold">+{mockTeamMembers.length - 3}</div>
+                <div className="w-7 h-7 rounded-full bg-stone border-2 border-white dark:border-ink text-[9px] text-ink-2 flex items-center justify-center font-mono font-bold">+{mockTeamMembers.length - 3}</div>
               </button>
               
               {showTeamDropdown && (
-                <div className="absolute top-10 right-0 w-64 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-lg z-50 overflow-hidden">
+                <div 
+                  className="absolute top-10 right-0 w-64 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-xl z-50 overflow-hidden"
+                  onMouseEnter={() => handleMouseEnter(setShowTeamDropdown, teamTimeout)}
+                  onMouseLeave={() => handleMouseLeave(setShowTeamDropdown, teamTimeout)}
+                >
                   <div className="p-3 border-b border-stone/30 dark:border-stone/20">
                     <span className="font-mono text-xs uppercase tracking-widest text-ink-4 font-semibold">Team ({mockTeamMembers.length})</span>
                   </div>
                   <div className="p-2 space-y-1">
                     {mockTeamMembers.map((member, i) => (
-                      <div key={i} className="flex items-center gap-3 p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors cursor-pointer">
+                      <div key={i} className="flex items-center gap-3 p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors cursor-pointer" onClick={() => { setShowTeamDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }}>
                         <div className={`w-8 h-8 rounded-full ${member.bg} text-white flex items-center justify-center text-[10px] font-mono font-medium shrink-0`}>{member.initials}</div>
                         <div className="min-w-0 flex-1">
                           <div className="text-sm font-semibold text-ink dark:text-off-white truncate">{member.name}</div>
@@ -647,54 +800,318 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
                     ))}
                   </div>
                   <div className="p-2 border-t border-stone/30 dark:border-stone/20">
-                    <button onClick={() => { setShowTeamDropdown(false); router.push('/dashboard/admin/users'); }} className="w-full py-1.5 text-xs font-mono font-medium text-olive hover:text-olive-dark transition-colors">See all members</button>
+                    <button onClick={() => { setShowTeamDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }} className="w-full py-1.5 text-xs font-mono font-medium text-olive hover:text-olive-dark transition-colors">See all members</button>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Actions */}
-            <button onClick={() => setShowSearchModal(true)} className="text-ink-4 hover:text-ink dark:hover:text-white transition-colors p-1" title="Search">
-              <Search02Icon className="w-4 h-4" />
-            </button>
-            
-            {/* Global Search Modal */}
-            {showSearchModal && (
-              <div className="fixed inset-0 z-[100] flex justify-center bg-slate-dark/60 backdrop-blur-xs animate-in fade-in duration-150 pt-20">
-                <div className="bg-white dark:bg-ink border border-stone/40 dark:border-stone/20 shadow-xl w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col h-max max-h-[70vh]">
-                  <div className="p-4 border-b border-stone/30 dark:border-stone/20 flex items-center gap-3">
-                    <Search02Icon className="w-5 h-5 text-ink-4" />
-                    <input type="text" placeholder="Search anything... (Mock)" className="flex-1 bg-transparent border-none outline-none text-ink dark:text-off-white font-mono text-sm placeholder:text-ink-4" autoFocus />
-                    <button onClick={() => setShowSearchModal(false)} className="px-2 py-1 bg-stone/20 rounded text-[10px] font-mono font-semibold text-ink-4">ESC</button>
-                  </div>
-                  <div className="flex-1 overflow-y-auto p-2">
-                    <div className="px-3 py-2 text-[10px] font-mono font-semibold uppercase tracking-widest text-ink-4">Onboarding Profiles</div>
-                    <div className="p-3 mx-2 hover:bg-stone/10 rounded-xl cursor-pointer">
-                      <div className="text-sm font-semibold text-ink dark:text-off-white">Engineering Onboarding</div>
-                    </div>
-                    <div className="px-3 py-2 text-[10px] font-mono font-semibold uppercase tracking-widest text-ink-4 mt-2">Policies</div>
-                    <div className="p-3 mx-2 hover:bg-stone/10 rounded-xl cursor-pointer">
-                      <div className="text-sm font-semibold text-ink dark:text-off-white">PAI-POL-001 Employee Handbook</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
+            {/* Global Search (Click to open) */}
             <div className="relative">
-              <button onClick={() => setShowNotifDropdown(!showNotifDropdown)} className="text-ink-4 hover:text-ink dark:hover:text-white transition-colors p-1 relative" title="Notifications">
+              <button 
+                onClick={() => setShowSearchModal(!showSearchModal)} 
+                className={`p-1.5 rounded-lg transition-colors ${showSearchModal ? 'text-olive bg-stone/15 dark:bg-stone/10' : 'text-ink-4 hover:text-ink dark:hover:text-white hover:bg-stone/10 dark:hover:bg-stone/5'}`} 
+                title="Search (Click to open)"
+              >
+                <Search02Icon className="w-4 h-4" />
+              </button>
+              
+              {showSearchModal && (
+                <>
+                  {/* Backdrop for click outside */}
+                  <div className="fixed inset-0 z-40" onClick={() => setShowSearchModal(false)} />
+                  
+                  <div className="absolute top-11 right-0 w-[340px] sm:w-[460px] bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-2xl shadow-2xl z-50 flex flex-col max-h-[75vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                    {/* Search Input Bar */}
+                    <div className="p-3.5 border-b border-stone/30 dark:border-stone/20 flex items-center gap-2.5 bg-stone/5 dark:bg-stone/5">
+                      <Search02Icon className="w-4 h-4 text-olive shrink-0" />
+                      <input 
+                        type="text" 
+                        placeholder="Search users, policies, channels, calendar..." 
+                        className="flex-1 bg-transparent border-none outline-none text-ink dark:text-off-white font-mono text-sm placeholder:text-ink-4/70" 
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setShowSearchModal(false);
+                        }}
+                        autoFocus 
+                      />
+                      {searchQuery.length > 0 && (
+                        <button 
+                          onClick={() => setSearchQuery('')}
+                          className="p-1 hover:bg-stone/20 rounded-md text-ink-4 hover:text-ink dark:hover:text-white transition-colors"
+                          title="Clear search"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button 
+                        onClick={() => setShowSearchModal(false)}
+                        className="px-1.5 py-0.5 bg-stone/20 dark:bg-stone/15 rounded text-[10px] font-mono text-ink-4 hover:text-ink dark:hover:text-white"
+                        title="Close"
+                      >
+                        ESC
+                      </button>
+                    </div>
+
+                    {/* Search Results / Content */}
+                    <div className="flex-1 overflow-y-auto p-3 space-y-4 divide-y divide-stone/20 dark:divide-stone/10">
+                      {isSearching ? (
+                        <div className="py-8 flex flex-col items-center justify-center gap-2 text-ink-4">
+                          <Loader2 className="w-5 h-5 animate-spin text-olive" />
+                          <span className="text-xs font-mono">Searching workspace...</span>
+                        </div>
+                      ) : searchQuery.trim().length === 0 ? (
+                        <div className="py-6 px-2 text-center">
+                          <div className="text-xs font-mono text-ink-3 dark:text-off-white/80 font-medium mb-1">Global Workspace Search</div>
+                          <div className="text-[11px] font-mono text-ink-4 leading-relaxed max-w-xs mx-auto">
+                            Type to find users, policies, calendar events, channels, departments, and onboarding profiles.
+                          </div>
+                        </div>
+                      ) : (
+                        (() => {
+                          const totalResults = (searchResults.users?.length || 0) + 
+                            (searchResults.channels?.length || 0) + 
+                            (searchResults.policies?.length || 0) + 
+                            (searchResults.departments?.length || 0) + 
+                            (searchResults.calendars?.length || 0) + 
+                            (searchResults.onboarding?.length || 0);
+
+                          if (totalResults === 0) {
+                            return (
+                              <div className="py-8 text-center">
+                                <div className="text-xs font-mono text-ink-3 dark:text-off-white/80 font-medium mb-1">No matching results</div>
+                                <div className="text-[11px] font-mono text-ink-4">
+                                  No results found for &ldquo;<span className="text-ink dark:text-white font-semibold">{searchQuery}</span>&rdquo;
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div className="space-y-4 pt-1">
+                              {/* 1. USERS */}
+                              {searchResults.users?.length > 0 && (
+                                <div>
+                                  <div className="flex items-center gap-1.5 px-2 py-1 mb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-ink-4">
+                                    <Users className="w-3.5 h-3.5 text-olive" />
+                                    <span>Users ({searchResults.users.length})</span>
+                                  </div>
+                                  <div className="space-y-1">
+                                    {searchResults.users.map((u) => (
+                                      <div 
+                                        key={u.id} 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer flex items-center justify-between gap-3 transition-colors" 
+                                        onClick={() => { 
+                                          setShowSearchModal(false); 
+                                          setSearchQuery('');
+                                          router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); 
+                                        }}
+                                      >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <div className="relative w-7 h-7 rounded-full bg-slate-dark text-white flex items-center justify-center text-[10px] font-mono font-bold shrink-0 overflow-hidden">
+                                            <span>{u.first_name?.[0]}{u.last_name?.[0] || ''}</span>
+                                            {u.avatar_url && (
+                                              <img 
+                                                src={getAvatarUrl(u.avatar_url)!} 
+                                                alt={u.first_name} 
+                                                className="absolute inset-0 w-full h-full object-cover"
+                                                onError={(e) => {
+                                                  e.currentTarget.style.display = 'none';
+                                                }} 
+                                              />
+                                            )}
+                                          </div>
+                                          <div className="min-w-0">
+                                            <div className="text-xs font-semibold text-ink dark:text-off-white truncate">{u.first_name} {u.last_name}</div>
+                                            <div className="text-[10px] font-mono text-ink-4 truncate">{u.job_title || u.email}</div>
+                                          </div>
+                                        </div>
+                                        {u.department && (
+                                          <span className="text-[9px] font-mono px-1.5 py-0.5 bg-stone/20 dark:bg-stone/10 text-ink-3 dark:text-slate-light rounded shrink-0">
+                                            {u.department}
+                                          </span>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* 2. CHANNELS & MESSAGES */}
+                              {searchResults.channels?.length > 0 && (
+                                <div className="pt-2">
+                                  <div className="flex items-center gap-1.5 px-2 py-1 mb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-ink-4">
+                                    <Hash className="w-3.5 h-3.5 text-olive" />
+                                    <span>Channels ({searchResults.channels.length})</span>
+                                  </div>
+                                  <div className="space-y-1">
+                                    {searchResults.channels.map((c) => (
+                                      <div 
+                                        key={c.id} 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer transition-colors" 
+                                        onClick={() => { 
+                                          setShowSearchModal(false); 
+                                          setSearchQuery('');
+                                          router.push('/dashboard/admin/messages'); 
+                                        }}
+                                      >
+                                        <div className="text-xs font-semibold text-ink dark:text-off-white flex items-center gap-1">
+                                          <span className="text-olive font-mono">#</span>
+                                          <span>{c.name}</span>
+                                        </div>
+                                        {c.topic && <div className="text-[10px] font-mono text-ink-4 truncate mt-0.5">{c.topic}</div>}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* 3. POLICIES & DOCUMENTS */}
+                              {searchResults.policies?.length > 0 && (
+                                <div className="pt-2">
+                                  <div className="flex items-center gap-1.5 px-2 py-1 mb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-ink-4">
+                                    <FileText className="w-3.5 h-3.5 text-olive" />
+                                    <span>Policies ({searchResults.policies.length})</span>
+                                  </div>
+                                  <div className="space-y-1">
+                                    {searchResults.policies.map((p) => (
+                                      <div 
+                                        key={p.id} 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer transition-colors" 
+                                        onClick={() => { 
+                                          setShowSearchModal(false); 
+                                          setSearchQuery('');
+                                          router.push(role === 'Staff' ? '/dashboard/staff/policies' : '/dashboard/admin/policies'); 
+                                        }}
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div className="text-xs font-semibold text-ink dark:text-off-white truncate">{p.title}</div>
+                                          {p.category && (
+                                            <span className="text-[9px] font-mono px-1.5 py-0.5 bg-olive/15 text-olive dark:text-olive-light rounded shrink-0 font-medium">
+                                              {p.category}
+                                            </span>
+                                          )}
+                                        </div>
+                                        {p.summary && <div className="text-[10px] font-mono text-ink-4 truncate mt-0.5">{p.summary}</div>}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* 4. CALENDAR EVENTS */}
+                              {searchResults.calendars?.length > 0 && (
+                                <div className="pt-2">
+                                  <div className="flex items-center gap-1.5 px-2 py-1 mb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-ink-4">
+                                    <Calendar className="w-3.5 h-3.5 text-olive" />
+                                    <span>Calendar ({searchResults.calendars.length})</span>
+                                  </div>
+                                  <div className="space-y-1">
+                                    {searchResults.calendars.map((c) => (
+                                      <div 
+                                        key={c.id} 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer transition-colors" 
+                                        onClick={() => { 
+                                          setShowSearchModal(false); 
+                                          setSearchQuery('');
+                                          router.push(role === 'Staff' ? '/dashboard/staff/calendar' : '/dashboard/admin/calendar'); 
+                                        }}
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div className="text-xs font-semibold text-ink dark:text-off-white truncate">{c.title}</div>
+                                          <span className="text-[9px] font-mono text-ink-4 shrink-0">{c.date_str} @ {c.start_time}</span>
+                                        </div>
+                                        {c.category && <div className="text-[10px] font-mono text-ink-4 mt-0.5">{c.category}</div>}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* 5. ONBOARDING PROFILES */}
+                              {searchResults.onboarding?.length > 0 && (
+                                <div className="pt-2">
+                                  <div className="flex items-center gap-1.5 px-2 py-1 mb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-ink-4">
+                                    <Compass className="w-3.5 h-3.5 text-olive" />
+                                    <span>Onboarding ({searchResults.onboarding.length})</span>
+                                  </div>
+                                  <div className="space-y-1">
+                                    {searchResults.onboarding.map((o) => (
+                                      <div 
+                                        key={o.id} 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer transition-colors" 
+                                        onClick={() => { 
+                                          setShowSearchModal(false); 
+                                          setSearchQuery('');
+                                          router.push('/dashboard/admin/onboarding'); 
+                                        }}
+                                      >
+                                        <div className="text-xs font-semibold text-ink dark:text-off-white truncate">{o.name}</div>
+                                        {o.description && <div className="text-[10px] font-mono text-ink-4 truncate mt-0.5">{o.description}</div>}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* 6. DEPARTMENTS */}
+                              {searchResults.departments?.length > 0 && (
+                                <div className="pt-2">
+                                  <div className="flex items-center gap-1.5 px-2 py-1 mb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-ink-4">
+                                    <Building2 className="w-3.5 h-3.5 text-olive" />
+                                    <span>Departments ({searchResults.departments.length})</span>
+                                  </div>
+                                  <div className="space-y-1">
+                                    {searchResults.departments.map((d) => (
+                                      <div 
+                                        key={d.id} 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer transition-colors" 
+                                        onClick={() => { 
+                                          setShowSearchModal(false); 
+                                          setSearchQuery('');
+                                          router.push('/dashboard/admin/roles'); 
+                                        }}
+                                      >
+                                        <div className="text-xs font-semibold text-ink dark:text-off-white">{d.name}</div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Notifications Dropdown */}
+            <div 
+              className="relative" 
+              onMouseEnter={() => handleMouseEnter(setShowNotifDropdown, notifTimeout)} 
+              onMouseLeave={() => handleMouseLeave(setShowNotifDropdown, notifTimeout)}
+            >
+              <button className="text-ink-4 hover:text-ink dark:hover:text-white transition-colors p-1 relative" title="Notifications">
                 <Bell className="w-4 h-4" />
                 <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-olive" />
               </button>
               
               {showNotifDropdown && (
-                <div className="absolute top-10 right-0 w-80 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-lg z-50 overflow-hidden">
+                <div 
+                  className="absolute top-10 right-0 w-80 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-xl z-50 overflow-hidden"
+                  onMouseEnter={() => handleMouseEnter(setShowNotifDropdown, notifTimeout)}
+                  onMouseLeave={() => handleMouseLeave(setShowNotifDropdown, notifTimeout)}
+                >
                   <div className="p-3 border-b border-stone/30 dark:border-stone/20 flex justify-between items-center">
                     <span className="font-mono text-xs uppercase tracking-widest text-ink-4 font-semibold">Inbox (4)</span>
                     <button className="text-[10px] font-mono text-olive hover:text-olive-dark">Mark all read</button>
                   </div>
                   <div className="p-2 space-y-1">
-                    <div className="p-3 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors cursor-pointer border border-stone/30">
+                    <div className="p-3 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors cursor-pointer border border-stone/30 dark:border-stone/15">
                       <div className="text-xs font-semibold text-ink dark:text-off-white truncate">PAI-POL-001 Employee Handbook requires your sign-off</div>
                       <div className="text-[10px] text-ink-4 mt-1">Precious submitted the final draft.</div>
                     </div>
@@ -711,26 +1128,40 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
             </div>
 
             {/* Profile Avatar */}
-            <div className="relative">
-              <button onClick={() => setShowUserDropdown(!showUserDropdown)} className="relative focus:outline-none">
-                <div className="w-8 h-8 rounded-full bg-slate-dark text-white flex items-center justify-center text-xs font-mono font-medium overflow-hidden shrink-0">
-                  {user.avatar_url ? (
-                    <img src={user.avatar_url} alt={user.first_name} className="w-full h-full object-cover" />
-                  ) : (
-                    <>{user.first_name[0]}{user.last_name[0] || ''}</>
+            <div 
+              className="relative" 
+              onMouseEnter={() => handleMouseEnter(setShowUserDropdown, userTimeout)} 
+              onMouseLeave={() => handleMouseLeave(setShowUserDropdown, userTimeout)}
+            >
+              <button className="relative focus:outline-none">
+                <div className="relative w-8 h-8 rounded-full bg-slate-dark text-white flex items-center justify-center text-xs font-mono font-medium overflow-hidden shrink-0">
+                  <span>{user.first_name?.[0]}{user.last_name?.[0] || ''}</span>
+                  {user.avatar_url && (
+                    <img 
+                      src={getAvatarUrl(user.avatar_url)!} 
+                      alt={user.first_name} 
+                      className="absolute inset-0 w-full h-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }} 
+                    />
                   )}
                 </div>
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white" />
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-ink" />
               </button>
               
               {showUserDropdown && (
-                <div className="absolute top-12 right-0 w-56 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-lg z-50 overflow-hidden">
+                <div 
+                  className="absolute top-12 right-0 w-56 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-xl z-50 overflow-hidden"
+                  onMouseEnter={() => handleMouseEnter(setShowUserDropdown, userTimeout)}
+                  onMouseLeave={() => handleMouseLeave(setShowUserDropdown, userTimeout)}
+                >
                   <div className="p-3 border-b border-stone/30 dark:border-stone/20">
                     <div className="text-sm font-semibold text-ink dark:text-off-white">{user.first_name} {user.last_name}</div>
                     <div className="text-xs text-ink-4 truncate">{user.email}</div>
                   </div>
                   <div className="p-2 space-y-1 border-b border-stone/30 dark:border-stone/20">
-                    <button className="w-full text-left px-3 py-2 text-sm text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors">Profile</button>
+                    <button className="w-full text-left px-3 py-2 text-sm text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors" onClick={() => { setShowUserDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }}>Profile</button>
                     <button onClick={() => { setShowUserDropdown(false); router.push('/dashboard/admin/messages'); }} className="w-full text-left px-3 py-2 text-sm text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors">Messages</button>
                     <div className="w-full flex items-center justify-between px-3 py-2 text-sm text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors">
                       <span>Appearance</span>

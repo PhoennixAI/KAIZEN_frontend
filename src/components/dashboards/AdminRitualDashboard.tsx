@@ -51,7 +51,7 @@ const mockSteps = [
 ];
 
 export function AdminRitualDashboard() {
-  const user = useAuthUser('admin');
+  const user = useAuthUser('admin', 'view_rituals');
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [startTime, setStartTime] = useState<number | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
