@@ -309,7 +309,7 @@ function LoginForm() {
               Internal Operations & Client Portal
             </div>
             <p className="font-body italic text-white/80 text-xl leading-relaxed max-w-md">
-              Every project, every person, every conversation and progress — all in one place.
+              Every project, every person, every conversation and progress all in one place.
             </p>
           </div>
 

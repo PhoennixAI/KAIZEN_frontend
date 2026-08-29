@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Filter, MoreVertical } from 'lucide-react';
+import { Filter, MoreVertical, Video } from 'lucide-react';
 import { ArrowDown01Icon, Add01Icon } from 'hugeicons-react';
 import {
   format,
@@ -23,6 +23,15 @@ import api from '@/lib/api';
 import { useAuthUser } from './useAuthUser';
 import { DashboardShell, LoadingScreen } from './DashboardShell';
 import { CalendarEventItem, CalendarItem } from './types';
+import { useVideoStore } from '@/store/videoStore';
+import { toast } from '@/lib/toast';
+import { EventDetailModal } from './EventDetailModal';
+
+const extractVideoRoom = (description?: string) => {
+  if (!description) return null;
+  const match = description.match(/\[Video Room: ([^\]]+)\]/);
+  return match ? match[1] : null;
+};
 
 function getStyleByColor(color: string = 'olive') {
   switch (color) {
@@ -79,7 +88,45 @@ export function StaffCalendarDashboard({
   const [newEventHour, setNewEventHour] = useState(10);
   const [newEventCategory, setNewEventCategory] = useState('Schedule');
   const [newEventCalendarId, setNewEventCalendarId] = useState('');
+  const [newEventAddVideo, setNewEventAddVideo] = useState(false);
+  const [newEventAttendees, setNewEventAttendees] = useState<string[]>([]);
   const [submittingEvent, setSubmittingEvent] = useState(false);
+  const [selectedDetailEvent, setSelectedDetailEvent] = useState<CalendarEventItem | null>(null);
+
+  const { setActiveCall } = useVideoStore();
+
+  const handleJoinVideoCall = async (roomId: string, title: string) => {
+    try {
+      const { data } = await api.post('/video/token', {
+        roomName: roomId,
+        participantName: user ? `${user.first_name} ${user.last_name}` : 'User'
+      });
+      
+      setActiveCall({
+        roomId,
+        roomTitle: `Meeting: ${title}`,
+        token: data.token,
+        serverUrl: data.serverUrl || process.env.NEXT_PUBLIC_LIVEKIT_URL || '',
+        isMinimized: false,
+        isAudioOnly: false,
+        callType: 'channel'
+      });
+    } catch (error) {
+      toast.error('Error', 'Failed to join video call');
+      console.error(error);
+    }
+  };
+
+  const handleDeleteEvent = async (eventId: string) => {
+    try {
+      await api.delete(`/calendar/${eventId}`);
+      setEvents((prev) => prev.filter((e) => e.id !== eventId));
+      toast.success('Event deleted', 'The schedule event was removed.');
+    } catch (err) {
+      console.error('Failed to delete event:', err);
+      toast.error('Error', 'Failed to delete event.');
+    }
+  };
 
   // New Calendar Form State (Admin)
   const [newCalName, setNewCalName] = useState('');
@@ -134,6 +181,7 @@ export function StaffCalendarDashboard({
             calendarId: ev.calendar_id,
             colorBadge: styles.colorBadge,
             borderStyle: styles.borderStyle,
+            description: ev.description,
           };
         });
         setEvents(evsData);
@@ -217,7 +265,7 @@ export function StaffCalendarDashboard({
 
       const payload = {
         title: newEventTitle,
-        description: '',
+        description: newEventAddVideo ? `[Video Room: room_${Date.now()}]\nAttendees: ${newEventAttendees.join(', ')}` : '',
         date_str: newEventDate,
         start_time: startTimeStr,
         end_time: endTimeStr,
@@ -241,11 +289,14 @@ export function StaffCalendarDashboard({
         calendarId: createdEv.calendar_id || newEventCalendarId,
         colorBadge: styles.colorBadge,
         borderStyle: styles.borderStyle,
+        description: createdEv.description || payload.description,
       };
 
       setEvents((prev) => [...prev, newEvItem]);
       setShowAddModal(false);
       setNewEventTitle('');
+      setNewEventAddVideo(false);
+      setNewEventAttendees([]);
     } catch (err) {
       console.error('Error creating event:', err);
     } finally {
@@ -416,6 +467,15 @@ export function StaffCalendarDashboard({
                       <div>
                         <div className="font-semibold text-ink dark:text-off-white text-sm">{event.title}</div>
                         <div className="font-mono text-[10px] text-ink-4 mt-0.5">{event.dateStr} · {event.timeStr}</div>
+                        {extractVideoRoom(event.description) && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleJoinVideoCall(extractVideoRoom(event.description)!, event.title); }}
+                            className="mt-1.5 flex items-center gap-1.5 text-[10px] bg-olive/10 text-olive hover:bg-olive hover:text-white px-2 py-1 rounded-md transition-colors w-fit"
+                          >
+                            <Video size={12} />
+                            Join Video
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))
@@ -682,13 +742,23 @@ export function StaffCalendarDashboard({
                               hourEvents.map((ev) => (
                                 <div
                                   key={ev.id}
-                                  className={`bg-white dark:bg-ink-2 rounded-lg border ${ev.borderStyle || 'border-l-4 border-l-olive border-stone/40 dark:border-stone/30'} p-3 flex-1 shadow-2xs hover:shadow-xs transition-shadow`}
+                                  onClick={() => setSelectedDetailEvent(ev)}
+                                  className={`bg-white dark:bg-ink-2 rounded-lg border ${ev.borderStyle || 'border-l-4 border-l-olive border-stone/40 dark:border-stone/30'} p-3 flex-1 shadow-2xs hover:shadow-xs transition-all cursor-pointer hover:border-olive/60`}
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="font-mono font-semibold text-ink dark:text-off-white text-xs">{ev.title}</span>
                                     <span className="font-mono text-[10px] bg-fog dark:bg-slate-dark text-ink-4 dark:text-off-white px-1.5 py-0.5 rounded">{ev.timeStr}</span>
                                   </div>
                                   <div className="font-body text-xs text-ink-4 mt-1">{ev.category}</div>
+                                  {extractVideoRoom(ev.description) && (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); handleJoinVideoCall(extractVideoRoom(ev.description)!, ev.title); }}
+                                      className="mt-2 flex items-center gap-1.5 text-[10px] bg-olive hover:bg-olive-dark text-white px-2.5 py-1.5 rounded-md transition-colors w-fit shadow-2xs"
+                                    >
+                                      <Video size={12} />
+                                      Join Video Meeting
+                                    </button>
+                                  )}
                                 </div>
                               ))
                             )}
@@ -743,9 +813,22 @@ export function StaffCalendarDashboard({
                                 className={`h-full min-h-[46px] flex flex-col justify-center rounded-md transition-colors p-0.5 ${(dayHourEvents.length === 0 && user?.permissions.includes('create_event')) ? 'hover:bg-fog/40 dark:hover:bg-slate-dark/30 cursor-pointer' : ''}`}
                               >
                                 {dayHourEvents.map((ev) => (
-                                  <div key={ev.id} className={`bg-white dark:bg-ink-2 ${ev.borderStyle || 'border-l-4 border-l-olive'} border border-stone/40 dark:border-stone/30 p-1.5 rounded-md shadow-2xs mb-1 last:mb-0`}>
+                                  <div 
+                                    key={ev.id} 
+                                    onClick={(e) => { e.stopPropagation(); setSelectedDetailEvent(ev); }}
+                                    className={`bg-white dark:bg-ink-2 ${ev.borderStyle || 'border-l-4 border-l-olive'} border border-stone/40 dark:border-stone/30 p-1.5 rounded-md shadow-2xs mb-1 last:mb-0 cursor-pointer hover:border-olive transition-all`}
+                                  >
                                     <div className="font-semibold text-ink dark:text-off-white text-[10px] truncate">{ev.title}</div>
                                     <div className="text-[9px] text-ink-4 truncate">{ev.timeStr}</div>
+                                    {extractVideoRoom(ev.description) && (
+                                      <button
+                                        onClick={(e) => { e.stopPropagation(); handleJoinVideoCall(extractVideoRoom(ev.description)!, ev.title); }}
+                                        className="mt-1 flex items-center justify-center gap-1 text-[9px] bg-olive text-white w-full py-0.5 rounded transition-colors"
+                                      >
+                                        <Video size={10} />
+                                        <span>Join</span>
+                                      </button>
+                                    )}
                                   </div>
                                 ))}
                               </div>
@@ -803,8 +886,13 @@ export function StaffCalendarDashboard({
                           
                           <div className="space-y-1 overflow-hidden max-h-[60px]">
                             {dayEvents.slice(0, 3).map((ev) => (
-                              <div key={ev.id} className={`text-[9px] px-1.5 py-0.5 rounded truncate font-mono font-medium shadow-2xs ${ev.colorBadge}`}>
-                                {ev.timeStr.split('-')[0].trim()} · {ev.title}
+                              <div 
+                                key={ev.id} 
+                                onClick={(e) => { e.stopPropagation(); setSelectedDetailEvent(ev); }}
+                                className={`text-[9px] px-1.5 py-0.5 rounded truncate font-mono font-medium shadow-2xs ${ev.colorBadge} flex items-center justify-between cursor-pointer hover:opacity-90 transition-opacity`}
+                              >
+                                <span>{ev.timeStr.split('-')[0].trim()} · {ev.title}</span>
+                                {extractVideoRoom(ev.description) && <Video size={8} className="shrink-0 ml-1" />}
                               </div>
                             ))}
                             {dayEvents.length > 3 && (
@@ -902,6 +990,41 @@ export function StaffCalendarDashboard({
                   className="w-full bg-fog/40 dark:bg-[#22282C] border border-stone/60 dark:border-stone/20 rounded-lg p-2.5 text-ink dark:text-off-white outline-none focus:border-olive transition-colors"
                 />
               </div>
+
+              <div className="flex items-center gap-2 pt-1 pb-1">
+                <input 
+                  type="checkbox"
+                  id="addVideo"
+                  checked={newEventAddVideo}
+                  onChange={(e) => setNewEventAddVideo(e.target.checked)}
+                  className="rounded border-stone/60 dark:border-stone/20 text-olive focus:ring-olive/50 bg-fog/40 dark:bg-[#22282C]"
+                />
+                <label htmlFor="addVideo" className="text-ink dark:text-off-white text-xs cursor-pointer select-none">
+                  Generate Video Meeting Link
+                </label>
+              </div>
+
+              {newEventAddVideo && (
+                <div className="animate-fadeIn">
+                  <label className="block text-ink-4 uppercase tracking-wider mb-1 text-[10px] font-semibold">Attendees</label>
+                  <select
+                    multiple
+                    value={newEventAttendees}
+                    onChange={(e) => {
+                      const options = Array.from(e.target.selectedOptions);
+                      setNewEventAttendees(options.map(o => o.value));
+                    }}
+                    className="w-full bg-fog/40 dark:bg-[#22282C] border border-stone/60 dark:border-stone/20 rounded-lg p-2 text-ink dark:text-off-white outline-none focus:border-olive transition-colors min-h-[80px]"
+                  >
+                    {userList.map(u => (
+                      <option key={u.id} value={`${u.first_name} ${u.last_name}`}>
+                        {u.first_name} {u.last_name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[9px] text-ink-4 mt-1">Hold Cmd/Ctrl to select multiple</p>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-3 pt-3">
                 <button
@@ -1108,6 +1231,16 @@ export function StaffCalendarDashboard({
           </div>
         </div>
       )}
+
+      {/* Event Detail & Video Link Modal */}
+      <EventDetailModal
+        event={selectedDetailEvent}
+        isOpen={!!selectedDetailEvent}
+        onClose={() => setSelectedDetailEvent(null)}
+        onJoinVideo={handleJoinVideoCall}
+        onDeleteEvent={handleDeleteEvent}
+        isAdmin={isAdminUser}
+      />
     </>
   );
 

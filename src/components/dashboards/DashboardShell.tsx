@@ -3,13 +3,25 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Layers, LayoutDashboard, FolderKanban, Users, Settings, Bell, LogOut, Activity, User as UserIcon, UserPlus, FileText, Calendar, Hash, Building2, Compass, Loader2, X } from 'lucide-react';
+import { Layers, LayoutDashboard, FolderKanban, Users, Settings, Bell, LogOut, Activity, User as UserIcon, UserPlus, FileText, Calendar, Hash, Building2, Compass, Loader2, X, Contrast, Command } from 'lucide-react';
 import { Home01Icon, Task01Icon, LegalDocument01Icon, UserGroup02Icon, Message01Icon, Calendar01Icon, ArrowDown01Icon, HeadsetIcon, Search02Icon } from 'hugeicons-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { User } from './types';
 import { useMessagesStore } from '@/store/messagesStore';
 import api from '@/lib/api';
 import { useSocket } from '@/hooks/useSocket';
+import { toast } from '@/lib/toast';
+import { SettingsModal } from './SettingsModal';
+import { AppearanceModal } from './AppearanceModal';
+import { ConfirmLogoutModal } from './ConfirmLogoutModal';
+import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
+import { KeyboardShortcutHUD, ShortcutHUDData } from './KeyboardShortcutHUD';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { IncomingCallModal } from '../video/IncomingCallModal';
+import { VideoRoomModal } from '../video/VideoRoomModal';
+import { FloatingCallOverlay } from '../video/FloatingCallOverlay';
+import { useVideoStore } from '@/store/videoStore';
+import { PhoneCall } from 'lucide-react';
 
 export function LoadingScreen() {
   return (
@@ -49,8 +61,14 @@ export function DashboardShell({
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showAppearanceModal, setShowAppearanceModal] = useState(false);
+  const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [shortcutHUD, setShortcutHUD] = useState<ShortcutHUDData | null>(null);
+  const hudTimeoutRef = useRef<any>(null);
   const teamTimeout = useRef<any>(null);
   const notifTimeout = useRef<any>(null);
   const userTimeout = useRef<any>(null);
@@ -81,7 +99,29 @@ export function DashboardShell({
   }>({ users: [], channels: [], policies: [], departments: [], calendars: [], onboarding: [] });
   const [isSearching, setIsSearching] = useState(false);
   const { getTotalUnread, setChannels, setDmUsers, channels, incrementUnreadChannel, incrementUnreadDm } = useMessagesStore();
+  const { activeCall, setIncomingCall, setMinimized, setActiveCall } = useVideoStore();
   const socket = useSocket(user?.id);
+
+  // Global Keyboard Shortcuts
+  useKeyboardShortcuts({
+    onOpenShortcuts: () => setShowShortcutsModal(true),
+    onOpenSettings: () => setShowSettingsModal(true),
+    onCloseModals: () => {
+      setShowShortcutsModal(false);
+      setShowSettingsModal(false);
+      setShowAppearanceModal(false);
+      setShowLogoutConfirmModal(false);
+      setShowUserDropdown(false);
+      setShowNotifDropdown(false);
+    },
+    onTriggerHUD: (hudData) => {
+      if (hudTimeoutRef.current) clearTimeout(hudTimeoutRef.current);
+      setShortcutHUD(hudData);
+      hudTimeoutRef.current = setTimeout(() => {
+        setShortcutHUD(null);
+      }, 1400);
+    }
+  });
 
   // Fetch initial counts
   useEffect(() => {
@@ -141,6 +181,52 @@ export function DashboardShell({
     };
   }, [socket, pathname, incrementUnreadChannel, incrementUnreadDm, user?.id]);
 
+  // Global socket listener for incoming video calls & call lifecycle
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleIncomingCall = (data: any) => {
+      console.log('[Socket] Incoming call received in DashboardShell:', data);
+      setIncomingCall({
+        callerId: data.callerId,
+        callerName: data.callerName,
+        callerAvatar: data.callerAvatar,
+        roomId: data.roomId,
+        callType: data.callType || 'dm',
+      });
+    };
+
+    const handleCallCancelled = (data: any) => {
+      console.log('[Socket] Call cancelled:', data);
+      setIncomingCall(null);
+    };
+
+    const handleCallDeclined = (data: any) => {
+      console.log('[Socket] Call declined by peer:', data);
+      toast.info('Call Declined', `${data.calleeName || 'Recipient'} is currently unavailable.`);
+    };
+
+    const handleCallEnded = (data: any) => {
+      console.log('[Socket] Call ended for room:', data?.roomId);
+      if (activeCall && activeCall.roomId === data?.roomId) {
+        setActiveCall(null);
+        toast.info('Meeting Ended', 'The video call has concluded.');
+      }
+    };
+
+    socket.on('call:incoming', handleIncomingCall);
+    socket.on('call:cancelled', handleCallCancelled);
+    socket.on('call:declined', handleCallDeclined);
+    socket.on('call:ended', handleCallEnded);
+
+    return () => {
+      socket.off('call:incoming', handleIncomingCall);
+      socket.off('call:cancelled', handleCallCancelled);
+      socket.off('call:declined', handleCallDeclined);
+      socket.off('call:ended', handleCallEnded);
+    };
+  }, [socket, setIncomingCall, activeCall, setActiveCall]);
+
   const formattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   
   // Calculate dynamic breadcrumb based on URL
@@ -148,19 +234,64 @@ export function DashboardShell({
   const currentPageRaw = pathParts.length > 2 ? pathParts[2] : (pathParts.length > 1 ? pathParts[1] : 'Home');
   const currentPage = currentPageRaw.charAt(0).toUpperCase() + currentPageRaw.slice(1);
 
-  const mockTeamMembers = [
-    { initials: 'MS', name: 'Mayah Shobooye', role: 'Designer', bg: 'bg-slate' },
-    { initials: 'LM', name: 'Lena Marsh', role: 'Developer', bg: 'bg-slate-light' },
-    { initials: 'VW', name: 'Valerie Wilcox', role: 'Manager', bg: 'bg-olive-dark' },
-    { initials: 'GB', name: 'George B', role: 'Engineer', bg: 'bg-stone' },
-    { initials: 'JD', name: 'John Doe', role: 'Support', bg: 'bg-slate-dark' },
-    { initials: 'AS', name: 'Alice S', role: 'HR', bg: 'bg-emerald-600' },
+  const defaultTeamMembers = [
+    { initials: 'VW', name: 'Valerie Wilcox', role: 'Founder & MD', bg: 'bg-slate-800', avatar_url: '/avatars/valerie.jpg' },
+    { initials: 'PO', name: 'Precious Onwukwe', role: 'Lead Software Engineer', bg: 'bg-[#4B6B5C]', avatar_url: '/avatars/precious.jpg' },
+    { initials: 'MS', name: 'Mayah Shobooye', role: 'Junior Product Designer', bg: 'bg-[#2C3E4E]', avatar_url: null },
+    { initials: 'GB', name: 'Gbemsi', role: 'Sales & Comms', bg: 'bg-[#5C5541]', avatar_url: null },
+    { initials: 'JA', name: 'Jayden', role: 'Junior Developer', bg: 'bg-[#415C5A]', avatar_url: null },
   ];
 
-const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolean>>({
-    onboarding: true,
-    communications: true,
-  });
+  const [teamMembersList, setTeamMembersList] = useState<any[]>(defaultTeamMembers);
+
+  useEffect(() => {
+    const fetchTeam = async () => {
+      try {
+        let usersData: any[] = [];
+        try {
+          const teamRes = await api.get('/users/team');
+          if (teamRes.data?.success && Array.isArray(teamRes.data.data) && teamRes.data.data.length > 0) {
+            usersData = teamRes.data.data;
+          }
+        } catch (e) {
+          const res = await api.get('/users');
+          if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+            usersData = res.data.data;
+          }
+        }
+
+        if (usersData.length > 0) {
+          const bgColors = ['bg-slate-800', 'bg-[#4B6B5C]', 'bg-[#2C3E4E]', 'bg-[#5C5541]', 'bg-[#415C5A]', 'bg-emerald-700', 'bg-slate-700'];
+          const mapped = usersData.map((u: any, idx: number) => {
+            const first = u.first_name || '';
+            const last = u.last_name || '';
+            const fullName = u.preferred_name?.trim() || `${first} ${last}`.trim() || u.email || 'Team Member';
+            const initials = `${first?.[0] || u.email?.[0] || 'U'}${last?.[0] || ''}`.toUpperCase();
+            const role = u.job_title || (Array.isArray(u.roles) ? (typeof u.roles[0] === 'string' ? u.roles[0] : u.roles[0]?.name) : 'Member');
+            
+            let avatar = u.avatar_url;
+            if (!avatar) {
+              if (fullName.toLowerCase().includes('valerie')) avatar = '/avatars/valerie.jpg';
+              else if (fullName.toLowerCase().includes('precious')) avatar = '/avatars/precious.jpg';
+            }
+
+            return {
+              id: u.id,
+              name: fullName,
+              initials,
+              role: (role || 'Member').toUpperCase(),
+              avatar_url: avatar,
+              bg: bgColors[idx % bgColors.length]
+            };
+          });
+          setTeamMembersList(mapped);
+        }
+      } catch (err) {
+        // keep default fallback
+      }
+    };
+    fetchTeam();
+  }, []);
 
   useEffect(() => {
     if (!pathname) return;
@@ -189,9 +320,36 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
   };
 
   const isNavItemActive = (itemHref: string, itemKey: string) => {
-    if (activeNav && activeNav === itemKey) return true;
-    if (!itemHref || itemHref === '#') return false;
-    return pathname?.startsWith(itemHref) && (itemHref === '/dashboard/admin' ? pathname === '/dashboard/admin' : true);
+    // 1. If explicit activeNav is provided, prioritize it
+    if (activeNav) {
+      if (activeNav === itemKey) return true;
+      if (activeNav === 'policies' && (itemKey === 'documents' || itemKey === 'policies')) return true;
+      if (activeNav === 'home' && (itemKey === 'home' || itemKey === 'overview')) return true;
+      return false;
+    }
+
+    // 2. Otherwise determine by current pathname
+    if (!pathname || !itemHref || itemHref === '#') return false;
+
+    const normalizedPath = pathname.replace(/\/$/, '');
+    const normalizedHref = itemHref.replace(/\/$/, '');
+
+    // For root dashboard landing pages (e.g. /dashboard/admin, /dashboard/staff, /dashboard/client, /dashboard/partner),
+    // require exact match so they don't stay highlighted on sub-pages like /dashboard/staff/team
+    const rootDashboardRoutes = [
+      '/dashboard/admin',
+      '/dashboard/staff',
+      '/dashboard/client',
+      '/dashboard/partner',
+      '/dashboard',
+    ];
+
+    if (rootDashboardRoutes.includes(normalizedHref)) {
+      return normalizedPath === normalizedHref;
+    }
+
+    // For specific sub-routes, match exact or child routes
+    return normalizedPath === normalizedHref || normalizedPath.startsWith(normalizedHref + '/');
   };
 
   // Role-specific nav items according to Admin_menu_bar.png
@@ -201,6 +359,17 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
       items: [
         { icon: <Home01Icon className="w-4 h-4" />, label: 'Home', href: '/dashboard/admin', key: 'overview' },
         { icon: <Message01Icon className="w-4 h-4" />, label: 'Inbox', href: '/dashboard/admin/inbox', key: 'inbox', permission: 'view_inbox', badge: '4' },
+        {
+          icon: <LegalDocument01Icon className="w-4 h-4" />,
+          label: 'Documents',
+          href: '/dashboard/admin/documents',
+          key: 'documents',
+          hasSub: true,
+          subItems: [
+            { label: 'Review and Approve', href: '/dashboard/admin/documents', key: 'review-and-approve' },
+            { label: 'Send for E-Signature', href: '/dashboard/admin/documents', key: 'send-for-esignature' },
+          ],
+        },
         { icon: <Task01Icon className="w-4 h-4" />, label: 'Ritual', href: '/dashboard/admin/ritual', key: 'ritual', permission: 'view_rituals' },
       ],
     },
@@ -217,12 +386,11 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
           key: 'pipeline',
           hasSub: true,
           subItems: [
-            { label: 'Boards', href: '#', key: 'pipeline-boards' },
-            { label: 'Contact', href: '#', key: 'pipeline-contact' },
+            { label: 'Board', href: '#', key: 'pipeline-board' },
+            { label: 'Contacts', href: '#', key: 'pipeline-contacts' },
             { label: 'Analytics', href: '#', key: 'pipeline-analytics' },
           ],
         },
-        { icon: <Calendar01Icon className="w-4 h-4" />, label: 'Calendar', href: '/dashboard/admin/calendar', key: 'calendar', permission: 'view_calendar' },
       ],
     },
     {
@@ -232,7 +400,7 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
       items: [
         { icon: <UserIcon className="w-4 h-4" />, label: 'Clients', href: '#', key: 'clients' },
         { icon: <UserGroup02Icon className="w-4 h-4" />, label: 'Partners', href: '#', key: 'partners' },
-        { icon: <Users className="w-4 h-4" />, label: 'Team', href: '/dashboard/admin/users', key: 'team', permission: 'view_team_directory' },
+        { icon: <Users className="w-4 h-4" />, label: 'Team Directory', href: '/dashboard/admin/users', key: 'team', permission: 'view_team_directory' },
       ],
     },
     {
@@ -242,6 +410,14 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
       items: [
         { icon: <Message01Icon className="w-4 h-4" />, label: 'Messages', href: '/dashboard/admin/messages', key: 'messages', permission: 'view_messages', badge: getTotalUnread() > 0 ? String(getTotalUnread()) : undefined },
         { icon: <Activity className="w-4 h-4" />, label: 'Kairos', href: '/dashboard/admin/kairos', key: 'kairos', badge: 'LIVE', badgeType: 'live' },
+        { icon: <Calendar01Icon className="w-4 h-4" />, label: 'Calendar', href: '/dashboard/admin/calendar', key: 'calendar', permission: 'view_calendar' },
+      ],
+    },
+    {
+      key: 'agent',
+      title: 'Agent',
+      collapsible: true,
+      items: [
         { icon: <Activity className="w-4 h-4" />, label: 'Scout', href: '#', key: 'scout', badge: 'LIVE', badgeType: 'live' },
         { icon: <Activity className="w-4 h-4" />, label: 'Scribe', href: '#', key: 'scribe', badge: 'IDLE', badgeType: 'idle' },
         { icon: <Activity className="w-4 h-4" />, label: 'Atlas', href: '#', key: 'atlas', badge: 'Q3', badgeType: 'q3' },
@@ -260,42 +436,40 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
     work: true,
     people: true,
     command: true,
+    agent: true,
   });
 
   const [openSubMenus, setOpenSubMenus] = useState<Record<string, boolean>>({
     pipeline: false,
+    documents: false,
   });
 
   const defaultNavItems = [
     { icon: <LayoutDashboard className="w-4 h-4" />, label: 'Overview', href: '#', key: 'overview' },
     { icon: <FolderKanban className="w-4 h-4" />, label: 'Projects', href: '#', key: 'projects' },
-    { icon: <Users className="w-4 h-4" />, label: 'Team', href: '#', key: 'team' },
+    { icon: <Users className="w-4 h-4" />, label: 'Team Directory', href: '#', key: 'team' },
     { icon: <Activity className="w-4 h-4" />, label: 'Activity', href: '#', key: 'activity' },
     { icon: <Settings className="w-4 h-4" />, label: 'Settings', href: '#', key: 'settings' },
   ];
 
-  const staffNavGroups = [
-    {
-      key: 'onboarding',
-      title: 'ONBOARDING',
-      items: [
-        { icon: <Task01Icon className="w-4 h-4" />, label: 'My checklist', href: '#', key: 'checklist' },
-        { icon: <LegalDocument01Icon className="w-4 h-4" />, label: 'Policy documents', href: '/dashboard/staff/policies', key: 'policies' },
-        { icon: <UserGroup02Icon className="w-4 h-4" />, label: 'Meet the team', href: '/dashboard/staff/team', key: 'team' },
-      ],
-    },
-    {
-      key: 'communications',
-      title: 'COMMS',
-      items: [
-        { icon: <Message01Icon className="w-4 h-4" />, label: 'Messages', href: '#', key: 'messages' },
-        { icon: <Calendar01Icon className="w-4 h-4" />, label: 'Calender', href: '/dashboard/staff/calendar', key: 'calendar' },
-      ],
-    },
-  ];
-
   const staffNavItems = [
     { icon: <Home01Icon className="w-4 h-4" />, label: 'Home', href: '/dashboard/staff', key: 'home' },
+    {
+      icon: <LegalDocument01Icon className="w-4 h-4" />,
+      label: 'Documents',
+      href: '/dashboard/staff/policies',
+      key: 'documents',
+      hasSub: true,
+      subItems: [
+        { label: 'Company Policies', href: '/dashboard/staff/policies', key: 'policies' },
+        { label: 'Review and Approve', href: '/dashboard/staff/policies', key: 'review-and-approve' },
+        { label: 'Send for E-Signature', href: '/dashboard/staff/policies', key: 'send-for-esignature' },
+      ],
+    },
+    { icon: <UserGroup02Icon className="w-4 h-4" />, label: 'Team Directory', href: '/dashboard/staff/team', key: 'team' },
+    { icon: <Message01Icon className="w-4 h-4" />, label: 'Message', href: '/dashboard/staff/messages', key: 'messages' },
+    { icon: <Calendar01Icon className="w-4 h-4" />, label: 'Calendar', href: '/dashboard/staff/calendar', key: 'calendar' },
+    { icon: <HeadsetIcon className="w-4 h-4" />, label: 'Support', href: '#', key: 'support' },
   ];
 
   return (
@@ -417,7 +591,17 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
                                 )}
 
                                 {!isCollapsed && hasSub && (
-                                  <ArrowDown01Icon className={`w-3.5 h-3.5 text-white/40 group-hover:text-white ml-auto transition-transform duration-200 ${isSubOpen ? 'rotate-180' : ''}`} />
+                                  <span
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenSubMenus((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+                                    }}
+                                    className="p-1 -mr-1 hover:bg-white/15 rounded-md transition-colors cursor-pointer"
+                                    title={`Toggle ${item.label} submenu`}
+                                  >
+                                    <ArrowDown01Icon className={`w-3.5 h-3.5 text-white/50 group-hover:text-white transition-transform duration-200 ${isSubOpen ? 'rotate-180 text-white' : ''}`} />
+                                  </span>
                                 )}
                               </Link>
 
@@ -448,94 +632,81 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
             <>
               {staffNavItems.map((item) => {
                 const isActive = isNavItemActive(item.href, item.key);
-                return (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    title={isCollapsed ? item.label : undefined}
-                    className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-3'} py-2.5 rounded-xl transition-all text-sm font-mono group ${
-                      isActive
-                        ? 'bg-white/15 text-white font-medium'
-                        : 'text-white/70 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {isActive && <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-white rounded-r-full" />}
-                    {item.icon}
-                    {!isCollapsed && <span>{item.label}</span>}
-                  </Link>
-                );
-              })}
-
-              {staffNavGroups.map((group) => {
-                const hasActiveChild = group.items.some((item) => isNavItemActive(item.href, item.key));
-                const isOpen = openStaffSections[group.key] ?? true;
-
-                if (isCollapsed) {
-                  return (
-                    <div key={group.key} className="flex flex-col gap-1 my-1 border-t border-white/10 pt-1">
-                      {group.items.map((item) => {
-                        const isActive = isNavItemActive(item.href, item.key);
-                        return (
-                          <Link
-                            key={item.key}
-                            href={item.href}
-                            title={item.label}
-                            className={`relative flex items-center justify-center py-2.5 rounded-xl transition-colors text-sm font-mono group ${
-                              isActive
-                                ? 'bg-white/15 text-white'
-                                : 'text-white/60 hover:text-white hover:bg-white/10'
-                            }`}
-                          >
-                            {isActive && <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-white rounded-r-full" />}
-                            {item.icon}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  );
-                }
+                const hasSub = (item as { hasSub?: boolean }).hasSub;
+                const subItems = (item as { subItems?: { label: string; href: string; key: string }[] }).subItems;
+                const isSubOpen = openSubMenus[item.key] ?? false;
 
                 return (
-                  <div key={group.key} className="rounded-lg">
-                    <button
-                      type="button"
-                      onClick={() => setOpenStaffSections((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                      className={`flex w-full items-center justify-between gap-3 px-3 py-2 rounded-lg transition-colors text-xs font-mono uppercase tracking-widest ${
-                        hasActiveChild
-                          ? 'text-white'
-                          : 'text-white/60 hover:text-white'
+                  <div key={item.key} className="space-y-1">
+                    <Link
+                      href={item.href}
+                      onClick={(e) => {
+                        if (hasSub && item.href === '#') {
+                          e.preventDefault();
+                          setOpenSubMenus((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+                        }
+                      }}
+                      title={isCollapsed ? item.label : undefined}
+                      className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 text-sm font-mono group ${
+                        isActive
+                          ? 'bg-white/15 text-white shadow-sm font-medium'
+                          : 'text-white/70 hover:text-white hover:bg-white/10'
                       }`}
                     >
-                      <span className="flex items-center gap-3">
-                        {group.title}
-                      </span>
-                      <ArrowDown01Icon className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                    </button>
+                      {/* Left white accent capsule indicator for active item */}
+                      {isActive && (
+                        <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-white rounded-r-full shadow-xs" />
+                      )}
 
-                    {isOpen && (
-                      <div className="mt-1 ml-2 space-y-1 border-l border-white/10 pl-2">
-                        {group.items.map((item) => {
-                          const isActive = isNavItemActive(item.href, item.key);
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className={isActive ? 'text-white' : 'text-white/70 group-hover:text-white'}>
+                          {item.icon}
+                        </span>
+                        {!isCollapsed && <span className="truncate">{item.label}</span>}
+                      </div>
+
+                      {!isCollapsed && (item as { badge?: string; badgeType?: string }).badge && (
+                        <span className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${
+                          (item as { badgeType?: string }).badgeType === 'live' ? 'bg-[#8EA362]/20 text-[#8EA362] border border-[#8EA362]/40' :
+                          (item as { badgeType?: string }).badgeType === 'idle' ? 'bg-white/10 text-white/50' :
+                          (item as { badgeType?: string }).badgeType === 'q3' ? 'bg-white/5 text-white/30' :
+                          'bg-white/15 text-white'
+                        }`}>
+                          {(item as { badge?: string }).badge}
+                        </span>
+                      )}
+
+                      {!isCollapsed && hasSub && (
+                        <span
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setOpenSubMenus((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+                          }}
+                          className="p-1 -mr-1 hover:bg-white/15 rounded-md transition-colors cursor-pointer"
+                          title={`Toggle ${item.label} submenu`}
+                        >
+                          <ArrowDown01Icon className={`w-3.5 h-3.5 text-white/50 group-hover:text-white transition-transform duration-200 ${isSubOpen ? 'rotate-180 text-white' : ''}`} />
+                        </span>
+                      )}
+                    </Link>
+
+                    {/* Submenu items if expanded */}
+                    {!isCollapsed && hasSub && subItems && isSubOpen && (
+                      <div className="ml-5 pl-3 border-l border-white/15 space-y-1 my-1">
+                        {subItems.map((sub) => {
+                          const isSubItemActive = isNavItemActive(sub.href, sub.key);
                           return (
                             <Link
-                              key={item.key}
-                              href={item.href}
-                              className={`relative flex items-center justify-between gap-3 px-3 py-2 rounded-xl transition-colors text-sm font-mono group ${
-                                isActive
-                                  ? 'bg-white/15 text-white font-medium'
+                              key={sub.key}
+                              href={sub.href}
+                              className={`block px-2.5 py-1.5 rounded-lg text-xs font-mono transition-colors ${
+                                isSubItemActive
+                                  ? 'text-white bg-white/15 font-medium'
                                   : 'text-white/60 hover:text-white hover:bg-white/10'
                               }`}
                             >
-                              {isActive && <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-white rounded-r-full" />}
-                              <span className="flex items-center gap-3">
-                                {item.icon}
-                                {item.label}
-                              </span>
-                              {(item as { badge?: string }).badge ? (
-                                <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                  {(item as { badge?: string }).badge}
-                                </span>
-                              ) : null}
+                              {sub.label}
                             </Link>
                           );
                         })}
@@ -568,148 +739,107 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
           )}
         </nav>
 
-        {/* Sticky Fixed Bottom Footer Container */}
-        <div className="shrink-0 mt-auto pt-3 border-t border-white/10 bg-slate-dark relative">
-          {/* Avatar Drawer Pop-up */}
-          <>
-            {showAvatarDrawer && (
-              <div 
-                className="fixed inset-0 z-40" 
-                onClick={() => setShowAvatarDrawer(false)} 
-              />
-            )}
-            <div className={`fixed bottom-[72px] left-4 w-[270px] bg-[#50646A] text-white rounded-[22px] p-5 shadow-2xl border border-white/15 z-50 transform transition-all duration-300 origin-bottom-left ${showAvatarDrawer ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto' : 'opacity-0 translate-y-8 scale-95 pointer-events-none'}`}>
-                {/* Avatar Header */}
-                <div className="flex items-center gap-3.5 pb-4">
-                  <div className="relative shrink-0">
-                    <div className="relative w-12 h-12 rounded-full bg-slate-light/30 text-white flex items-center justify-center text-sm font-mono font-medium overflow-hidden border border-white/15 shadow-inner">
-                      <span>{user.first_name?.[0]}{user.last_name?.[0] || ''}</span>
-                      {user.avatar_url && (
-                        <img 
-                          src={getAvatarUrl(user.avatar_url)!} 
-                          alt={user.first_name} 
-                          className="absolute inset-0 w-full h-full object-cover"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }} 
-                        />
-                      )}
-                    </div>
-                    <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#47B881] border-2 border-[#50646A]" title="Online" />
+        {/* Sticky Fixed Bottom Footer Container with Smooth Upward Growth */}
+        <div className="shrink-0 mt-auto pt-2 border-t border-white/10 bg-slate-dark">
+          {/* Growing Upward Avatar Menu Container (Accordion Style, Sized within Main Menu) */}
+          <div className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${showAvatarDrawer ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+            <div className="overflow-hidden">
+              <div className={`bg-white/5 rounded-2xl border border-white/10 p-2 mb-2 space-y-0.5 transition-all duration-300 ${showAvatarDrawer ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 pointer-events-none'}`}>
+                {/* Profile Card Header Summary */}
+                <div className="px-2.5 py-1.5 border-b border-white/10 mb-1 flex items-center justify-between">
+                  <div className="min-w-0">
+                    <div className="text-white text-xs font-mono font-medium truncate">{user.first_name} {user.last_name}</div>
+                    <div className="text-white/40 text-[9px] font-mono uppercase tracking-widest truncate">{role.toLowerCase() === 'admin' ? 'FOUNDER & MD' : (role === 'Staff' ? 'NEW JOINER' : role)}</div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-white font-mono text-base tracking-wide truncate font-medium">
-                      {user.first_name} {user.last_name}
-                    </div>
-                    <div className="text-white/50 font-mono text-[10px] uppercase tracking-[0.15em] mt-1 truncate">
-                      {role.toLowerCase() === 'admin' ? 'FOUNDER & MD' : (role === 'Staff' ? 'NEW JOINER' : role)}
-                    </div>
-                  </div>
+                  <span className="w-2 h-2 rounded-full bg-[#47B881] shrink-0" title="Online" />
                 </div>
-
-                <div className="border-t border-white/15 my-1" />
 
                 {/* Menu Items */}
-                <div className="space-y-1 py-2">
-                  <Link
-                    href={role === 'Staff' ? "/dashboard/staff" : "/dashboard/admin"}
-                    onClick={() => setShowAvatarDrawer(false)}
-                    className="flex items-center justify-between py-2.5 px-3 rounded-xl hover:bg-white/10 transition-colors group text-white/90 hover:text-white"
-                  >
-                    <div className="flex items-center gap-3.5 pr-2">
-                      <UserIcon className="w-5 h-5 text-white/80 shrink-0" />
-                      <span className="font-mono text-sm tracking-wide leading-tight">View profile</span>
-                    </div>
-                    <span className="w-6 h-6 rounded-full bg-white/15 text-white/90 text-xs font-mono flex items-center justify-center shrink-0 shadow-2xs">4</span>
-                  </Link>
+                <Link
+                  href={role === 'Staff' ? "/dashboard/staff" : "/dashboard/admin"}
+                  onClick={() => setShowAvatarDrawer(false)}
+                  className="flex items-center justify-between py-2 px-2.5 rounded-xl hover:bg-white/10 transition-colors text-white/90 hover:text-white group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <UserIcon className="w-4 h-4 text-white/70 group-hover:text-white shrink-0" />
+                    <span className="font-mono text-xs tracking-wide truncate">View profile</span>
+                  </div>
+                  <span className="w-5 h-5 rounded-full bg-white/15 text-white/90 text-[10px] font-mono flex items-center justify-center shrink-0">4</span>
+                </Link>
 
-                  <Link
-                    href="#"
-                    onClick={() => setShowAvatarDrawer(false)}
-                    className="flex items-center justify-between py-2.5 px-3 rounded-xl hover:bg-white/10 transition-colors group text-white/90 hover:text-white"
-                  >
-                    <div className="flex items-center gap-3.5 pr-2">
-                      <Message01Icon className="w-5 h-5 text-white/80 shrink-0" />
-                      <span className="font-mono text-sm tracking-wide leading-tight">Workspace setting</span>
-                    </div>
-                    <span className="w-6 h-6 rounded-full bg-white/15 text-white/90 text-xs font-mono flex items-center justify-center shrink-0 shadow-2xs">4</span>
-                  </Link>
+                <Link
+                  href="#"
+                  onClick={() => setShowAvatarDrawer(false)}
+                  className="flex items-center justify-between py-2 px-2.5 rounded-xl hover:bg-white/10 transition-colors text-white/90 hover:text-white group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Settings className="w-4 h-4 text-white/70 group-hover:text-white shrink-0" />
+                    <span className="font-mono text-xs tracking-wide truncate">Workspace setting</span>
+                  </div>
+                  <span className="w-5 h-5 rounded-full bg-white/15 text-white/90 text-[10px] font-mono flex items-center justify-center shrink-0">4</span>
+                </Link>
 
-                  <Link
-                    href="#"
-                    onClick={() => setShowAvatarDrawer(false)}
-                    className="flex items-center justify-between py-2.5 px-3 rounded-xl hover:bg-white/10 transition-colors group text-white/90 hover:text-white"
-                  >
-                    <div className="flex items-center gap-3.5 pr-2">
-                      <Message01Icon className="w-5 h-5 text-white/80 shrink-0" />
-                      <span className="font-mono text-sm tracking-wide leading-tight">Notification Preferences</span>
-                    </div>
-                    <span className="w-6 h-6 rounded-full bg-white/15 text-white/90 text-xs font-mono flex items-center justify-center shrink-0 shadow-2xs">4</span>
-                  </Link>
+                <Link
+                  href="#"
+                  onClick={() => setShowAvatarDrawer(false)}
+                  className="flex items-center justify-between py-2 px-2.5 rounded-xl hover:bg-white/10 transition-colors text-white/90 hover:text-white group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Message01Icon className="w-4 h-4 text-white/70 group-hover:text-white shrink-0" />
+                    <span className="font-mono text-xs tracking-wide truncate">Notification Preferences</span>
+                  </div>
+                  <span className="w-5 h-5 rounded-full bg-white/15 text-white/90 text-[10px] font-mono flex items-center justify-center shrink-0">4</span>
+                </Link>
 
-                  <Link
-                    href={role === 'Staff' ? "#" : "/dashboard/admin/onboarding"}
-                    onClick={() => setShowAvatarDrawer(false)}
-                    className="flex items-center justify-between py-2.5 px-3 rounded-xl hover:bg-white/10 transition-colors group text-white/90 hover:text-white"
-                  >
-                    <div className="flex items-center gap-3.5 pr-2">
-                      <UserPlus className="w-5 h-5 text-white/80 shrink-0" />
-                      <span className="font-mono text-sm tracking-wide leading-tight">Invite a teammate</span>
-                    </div>
-                    <span className="w-6 h-6 rounded-full bg-white/15 text-white/90 text-xs font-mono flex items-center justify-center shrink-0 shadow-2xs">4</span>
-                  </Link>
+                <Link
+                  href={role === 'Staff' ? "#" : "/dashboard/admin/onboarding"}
+                  onClick={() => setShowAvatarDrawer(false)}
+                  className="flex items-center justify-between py-2 px-2.5 rounded-xl hover:bg-white/10 transition-colors text-white/90 hover:text-white group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <UserPlus className="w-4 h-4 text-white/70 group-hover:text-white shrink-0" />
+                    <span className="font-mono text-xs tracking-wide truncate">Invite a teammate</span>
+                  </div>
+                  <span className="w-5 h-5 rounded-full bg-white/15 text-white/90 text-[10px] font-mono flex items-center justify-center shrink-0">4</span>
+                </Link>
 
-                  <Link
-                    href="#"
-                    onClick={() => setShowAvatarDrawer(false)}
-                    className="flex items-center justify-between py-2.5 px-3 rounded-xl hover:bg-white/10 transition-colors group text-white/90 hover:text-white"
-                  >
-                    <div className="flex items-center gap-3.5 pr-2">
-                      <Message01Icon className="w-5 h-5 text-white/80 shrink-0" />
-                      <span className="font-mono text-sm tracking-wide leading-tight">Help & support</span>
-                    </div>
-                    <span className="w-6 h-6 rounded-full bg-white/15 text-white/90 text-xs font-mono flex items-center justify-center shrink-0 shadow-2xs">4</span>
-                  </Link>
-                </div>
+                <Link
+                  href="#"
+                  onClick={() => setShowAvatarDrawer(false)}
+                  className="flex items-center justify-between py-2 px-2.5 rounded-xl hover:bg-white/10 transition-colors text-white/90 hover:text-white group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <HeadsetIcon className="w-4 h-4 text-white/70 group-hover:text-white shrink-0" />
+                    <span className="font-mono text-xs tracking-wide truncate">Help & support</span>
+                  </div>
+                  <span className="w-5 h-5 rounded-full bg-white/15 text-white/90 text-[10px] font-mono flex items-center justify-center shrink-0">4</span>
+                </Link>
 
-                <div className="border-t border-white/15 my-1" />
-
-                <div className="pt-2">
+                <div className="border-t border-white/10 my-1 pt-1">
                   <button
                     onClick={() => {
                       setShowAvatarDrawer(false);
                       handleLogout();
                     }}
-                    className="w-full flex items-center justify-between py-2.5 px-3 rounded-xl hover:bg-white/10 transition-colors group text-white/90 hover:text-white"
+                    className="w-full flex items-center justify-between py-2 px-2.5 rounded-xl hover:bg-red-500/20 text-white/90 hover:text-red-300 transition-colors group"
                   >
-                    <div className="flex items-center gap-3.5 pr-2">
-                      <LogOut className="w-5 h-5 text-white/80 shrink-0" />
-                      <span className="font-mono text-sm tracking-wide leading-tight">Sign out</span>
+                    <div className="flex items-center gap-2.5">
+                      <LogOut className="w-4 h-4 text-white/70 group-hover:text-red-300 shrink-0" />
+                      <span className="font-mono text-xs tracking-wide">Sign out</span>
                     </div>
-                   </button>
+                  </button>
                 </div>
               </div>
-            </>
-
-          {role === 'Staff' && (
-            <div className="mb-2">
-              <Link
-                href="#"
-                title={isCollapsed ? "Support" : undefined}
-                className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-3'} py-2 rounded-lg transition-colors text-sm font-mono text-white/60 hover:text-white hover:bg-white/10`}
-              >
-                <HeadsetIcon className="w-4 h-4" />
-                {!isCollapsed && <span>Support</span>}
-              </Link>
             </div>
-          )}
+          </div>
 
+          {/* User Profile Bar (Trigger) */}
           <div 
             onClick={() => setShowAvatarDrawer(!showAvatarDrawer)}
-            className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between px-3'} py-2 mt-1 rounded-xl hover:bg-white/10 cursor-pointer transition-colors select-none -mx-1`}
-            title="User Settings & Menu"
+            className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between px-2.5'} py-2 rounded-xl hover:bg-white/10 cursor-pointer transition-colors select-none -mx-1`}
+            title="User Profile & Settings"
           >
-            <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'} min-w-0`}>
+            <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-2.5'} min-w-0`}>
               <div className="relative shrink-0">
                 <div className="relative w-8 h-8 rounded-full bg-slate-light/20 text-white flex items-center justify-center text-xs font-mono font-medium overflow-hidden border border-white/10" title={`${user.first_name} ${user.last_name}`}>
                   <span>{user.first_name?.[0]}{user.last_name?.[0] || ''}</span>
@@ -728,14 +858,14 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
               </div>
               {!isCollapsed && (
                 <div className="min-w-0 text-left">
-                  <div className="text-white text-sm font-medium truncate">{user.first_name} {user.last_name}</div>
-                  <div className="text-white/40 text-[10px] font-mono truncate uppercase tracking-widest">{role === 'Staff' ? 'NEW JOINER' : role}</div>
+                  <div className="text-white text-xs font-medium truncate">{user.first_name} {user.last_name}</div>
+                  <div className="text-white/40 text-[10px] font-mono truncate uppercase tracking-widest">{role.toLowerCase() === 'admin' ? 'FOUNDER & MD' : (role === 'Staff' ? 'NEW JOINER' : role)}</div>
                 </div>
               )}
             </div>
 
             {!isCollapsed && (
-              <ArrowDown01Icon className={`w-4 h-4 text-white/40 hover:text-white transition-transform duration-200 ${showAvatarDrawer ? '' : 'rotate-180'}`} />
+              <ArrowDown01Icon className={`w-3.5 h-3.5 text-white/40 hover:text-white transition-transform duration-300 ${showAvatarDrawer ? 'rotate-180 text-white' : ''}`} />
             )}
           </div>
         </div>
@@ -772,35 +902,69 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
               onMouseEnter={() => handleMouseEnter(setShowTeamDropdown, teamTimeout)} 
               onMouseLeave={() => handleMouseLeave(setShowTeamDropdown, teamTimeout)}
             >
-              <button className="hidden sm:flex items-center -space-x-2 focus:outline-none">
-                {mockTeamMembers.slice(0, 3).map((member, i) => (
-                  <div key={i} className={`w-7 h-7 rounded-full ${member.bg} border-2 border-white dark:border-ink overflow-hidden text-[10px] text-white flex items-center justify-center font-mono font-medium`} title={member.name}>{member.initials}</div>
+              <button 
+                onClick={() => router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users')}
+                className="hidden sm:flex items-center -space-x-2 focus:outline-none cursor-pointer"
+                title="View Team Directory"
+              >
+                {teamMembersList.slice(0, 4).map((member, i) => (
+                  <div key={member.id ? `nav-avatar-${member.id}-${i}` : `nav-avatar-${i}`} className={`w-7 h-7 rounded-full ${member.bg} border-2 border-white dark:border-[#1A1F22] overflow-hidden text-[10px] text-white flex items-center justify-center font-mono font-medium relative shrink-0 shadow-xs`} title={`${member.name} (${member.role})`}>
+                    <span>{member.initials}</span>
+                    {member.avatar_url && (
+                      <img 
+                        src={getAvatarUrl(member.avatar_url)!} 
+                        alt={member.name} 
+                        className="absolute inset-0 w-full h-full object-cover" 
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }} 
+                      />
+                    )}
+                  </div>
                 ))}
-                <div className="w-7 h-7 rounded-full bg-stone border-2 border-white dark:border-ink text-[9px] text-ink-2 flex items-center justify-center font-mono font-bold">+{mockTeamMembers.length - 3}</div>
+                {teamMembersList.length > 4 && (
+                  <div className="w-7 h-7 rounded-full bg-stone/70 dark:bg-stone/30 border-2 border-white dark:border-[#1A1F22] text-[9px] text-ink dark:text-off-white flex items-center justify-center font-mono font-bold shrink-0 shadow-xs">
+                    +{teamMembersList.length - 4}
+                  </div>
+                )}
               </button>
               
               {showTeamDropdown && (
                 <div 
-                  className="absolute top-10 right-0 w-64 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-xl z-50 overflow-hidden"
+                  className="absolute top-10 right-0 w-72 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-xl z-50 overflow-hidden"
                   onMouseEnter={() => handleMouseEnter(setShowTeamDropdown, teamTimeout)}
                   onMouseLeave={() => handleMouseLeave(setShowTeamDropdown, teamTimeout)}
                 >
-                  <div className="p-3 border-b border-stone/30 dark:border-stone/20">
-                    <span className="font-mono text-xs uppercase tracking-widest text-ink-4 font-semibold">Team ({mockTeamMembers.length})</span>
+                  <div className="p-3 border-b border-stone/30 dark:border-stone/20 flex items-center justify-between">
+                    <span className="font-mono text-xs uppercase tracking-widest text-ink-4 font-semibold">Team Members ({teamMembersList.length})</span>
+                    <button 
+                      onClick={() => { setShowTeamDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }}
+                      className="text-[10px] font-mono text-olive hover:text-olive-dark font-medium transition-colors"
+                    >
+                      View all
+                    </button>
                   </div>
-                  <div className="p-2 space-y-1">
-                    {mockTeamMembers.map((member, i) => (
-                      <div key={i} className="flex items-center gap-3 p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors cursor-pointer" onClick={() => { setShowTeamDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }}>
-                        <div className={`w-8 h-8 rounded-full ${member.bg} text-white flex items-center justify-center text-[10px] font-mono font-medium shrink-0`}>{member.initials}</div>
+                  <div className="p-2 space-y-1 max-h-72 overflow-y-auto">
+                    {teamMembersList.slice(0, 8).map((member, i) => (
+                      <div key={member.id ? `dropdown-${member.id}-${i}` : `dropdown-${i}`} className="flex items-center gap-3 p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors cursor-pointer group" onClick={() => { setShowTeamDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }}>
+                        <div className={`w-8 h-8 rounded-full ${member.bg} text-white flex items-center justify-center text-[10px] font-mono font-medium shrink-0 overflow-hidden relative shadow-2xs`}>
+                          <span>{member.initials}</span>
+                          {member.avatar_url && (
+                            <img 
+                              src={getAvatarUrl(member.avatar_url)!} 
+                              alt={member.name} 
+                              className="absolute inset-0 w-full h-full object-cover" 
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }} 
+                            />
+                          )}
+                        </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold text-ink dark:text-off-white truncate">{member.name}</div>
+                          <div className="text-sm font-semibold text-ink dark:text-off-white truncate group-hover:text-olive transition-colors">{member.name}</div>
                           <div className="text-[10px] font-mono text-ink-4 uppercase tracking-widest truncate">{member.role}</div>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <div className="p-2 border-t border-stone/30 dark:border-stone/20">
-                    <button onClick={() => { setShowTeamDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }} className="w-full py-1.5 text-xs font-mono font-medium text-olive hover:text-olive-dark transition-colors">See all members</button>
+                  <div className="p-2 border-t border-stone/30 dark:border-stone/20 bg-stone/5 dark:bg-stone/5">
+                    <button onClick={() => { setShowTeamDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }} className="w-full py-1.5 text-xs font-mono font-medium text-olive hover:text-olive-dark transition-colors">See full team directory &rarr;</button>
                   </div>
                 </div>
               )}
@@ -901,7 +1065,7 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
                                     {searchResults.users.map((u) => (
                                       <div 
                                         key={u.id} 
-                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer flex items-center justify-between gap-3 transition-colors" 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer flex items-center justify-between gap-3 transition-colors group" 
                                         onClick={() => { 
                                           setShowSearchModal(false); 
                                           setSearchQuery('');
@@ -923,15 +1087,31 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
                                             )}
                                           </div>
                                           <div className="min-w-0">
-                                            <div className="text-xs font-semibold text-ink dark:text-off-white truncate">{u.first_name} {u.last_name}</div>
+                                            <div className="text-xs font-semibold text-ink dark:text-off-white truncate group-hover:text-olive transition-colors">{u.first_name} {u.last_name}</div>
                                             <div className="text-[10px] font-mono text-ink-4 truncate">{u.job_title || u.email}</div>
                                           </div>
                                         </div>
-                                        {u.department && (
-                                          <span className="text-[9px] font-mono px-1.5 py-0.5 bg-stone/20 dark:bg-stone/10 text-ink-3 dark:text-slate-light rounded shrink-0">
-                                            {u.department}
-                                          </span>
-                                        )}
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          {u.department && (
+                                            <span className="text-[9px] font-mono px-1.5 py-0.5 bg-stone/20 dark:bg-stone/10 text-ink-3 dark:text-slate-light rounded">
+                                              {u.department}
+                                            </span>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setShowSearchModal(false);
+                                              setSearchQuery('');
+                                              const msgPath = role === 'Staff' ? '/dashboard/staff/messages' : '/dashboard/admin/messages';
+                                              router.push(`${msgPath}?dm=${encodeURIComponent(u.id)}`);
+                                            }}
+                                            className="p-1 hover:bg-olive/20 text-ink-4 hover:text-olive rounded transition-colors"
+                                            title={`Direct Message ${u.first_name}`}
+                                          >
+                                            <Message01Icon className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
                                       </div>
                                     ))}
                                   </div>
@@ -949,14 +1129,15 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
                                     {searchResults.channels.map((c) => (
                                       <div 
                                         key={c.id} 
-                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer transition-colors" 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer transition-colors group" 
                                         onClick={() => { 
                                           setShowSearchModal(false); 
                                           setSearchQuery('');
-                                          router.push('/dashboard/admin/messages'); 
+                                          const msgPath = role === 'Staff' ? '/dashboard/staff/messages' : '/dashboard/admin/messages';
+                                          router.push(`${msgPath}?channel=${encodeURIComponent(c.id)}`); 
                                         }}
                                       >
-                                        <div className="text-xs font-semibold text-ink dark:text-off-white flex items-center gap-1">
+                                        <div className="text-xs font-semibold text-ink dark:text-off-white flex items-center gap-1 group-hover:text-olive transition-colors">
                                           <span className="text-olive font-mono">#</span>
                                           <span>{c.name}</span>
                                         </div>
@@ -1089,6 +1270,25 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
               )}
             </div>
 
+            {/* Ongoing Active Call Chip Indicator */}
+            {activeCall && (
+              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 shadow-xs">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                <span className="font-mono text-xs font-bold truncate max-w-[140px] text-emerald-400 dark:text-emerald-400">
+                  {activeCall.roomTitle || 'Call Active'}
+                </span>
+                {activeCall.isMinimized && (
+                  <button
+                    onClick={() => setMinimized(false)}
+                    className="ml-0.5 text-[10px] font-mono uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-emerald-500/25 hover:bg-emerald-500 text-emerald-300 hover:text-white transition-all cursor-pointer"
+                    title="Return to Video Call"
+                  >
+                    Open
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Notifications Dropdown */}
             <div 
               className="relative" 
@@ -1133,10 +1333,14 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
               onMouseEnter={() => handleMouseEnter(setShowUserDropdown, userTimeout)} 
               onMouseLeave={() => handleMouseLeave(setShowUserDropdown, userTimeout)}
             >
-              <button className="relative focus:outline-none">
+              <button 
+                onClick={() => setShowUserDropdown(!showUserDropdown)}
+                className="relative focus:outline-none cursor-pointer"
+                title="User profile & settings"
+              >
                 <div className="relative w-8 h-8 rounded-full bg-slate-dark text-white flex items-center justify-center text-xs font-mono font-medium overflow-hidden shrink-0">
                   <span>{user.first_name?.[0]}{user.last_name?.[0] || ''}</span>
-                  {user.avatar_url && (
+                  {user.avatar_url ? (
                     <img 
                       src={getAvatarUrl(user.avatar_url)!} 
                       alt={user.first_name} 
@@ -1145,32 +1349,141 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
                         e.currentTarget.style.display = 'none';
                       }} 
                     />
+                  ) : (
+                    <img 
+                      src="/avatars/valerie.jpg" 
+                      alt={user.first_name || 'Valerie'} 
+                      className="absolute inset-0 w-full h-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }} 
+                    />
                   )}
                 </div>
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-ink" />
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#47B881] border-2 border-white dark:border-ink" />
               </button>
               
               {showUserDropdown && (
                 <div 
-                  className="absolute top-12 right-0 w-56 bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-xl shadow-xl z-50 overflow-hidden"
+                  className="absolute top-11 right-0 w-[270px] bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-2xl shadow-2xl z-50 overflow-hidden animate-scale-up"
                   onMouseEnter={() => handleMouseEnter(setShowUserDropdown, userTimeout)}
                   onMouseLeave={() => handleMouseLeave(setShowUserDropdown, userTimeout)}
                 >
-                  <div className="p-3 border-b border-stone/30 dark:border-stone/20">
-                    <div className="text-sm font-semibold text-ink dark:text-off-white">{user.first_name} {user.last_name}</div>
-                    <div className="text-xs text-ink-4 truncate">{user.email}</div>
-                  </div>
-                  <div className="p-2 space-y-1 border-b border-stone/30 dark:border-stone/20">
-                    <button className="w-full text-left px-3 py-2 text-sm text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors" onClick={() => { setShowUserDropdown(false); router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users'); }}>Profile</button>
-                    <button onClick={() => { setShowUserDropdown(false); router.push('/dashboard/admin/messages'); }} className="w-full text-left px-3 py-2 text-sm text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors">Messages</button>
-                    <div className="w-full flex items-center justify-between px-3 py-2 text-sm text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors">
-                      <span>Appearance</span>
-                      <div onClick={(e) => e.stopPropagation()}><ThemeToggle className="!w-6 !h-6" /></div>
+                  {/* Top Header */}
+                  <div className="p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative shrink-0">
+                        <div className="w-11 h-11 rounded-full bg-slate-dark text-white flex items-center justify-center text-sm font-serif font-medium overflow-hidden shadow-2xs">
+                          {user.avatar_url ? (
+                            <img 
+                              src={getAvatarUrl(user.avatar_url)!} 
+                              alt={user.first_name} 
+                              className="w-full h-full object-cover"
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }} 
+                            />
+                          ) : (
+                            <img 
+                              src="/avatars/valerie.jpg" 
+                              alt={user.first_name || 'Valerie'} 
+                              className="w-full h-full object-cover"
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }} 
+                            />
+                          )}
+                        </div>
+                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#47B881] border-2 border-white dark:border-[#1A1F22]" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-serif font-semibold text-ink dark:text-off-white truncate">
+                          {user.first_name || 'Valerie'} {user.last_name || 'Wilcox'}
+                        </div>
+                        <div className="text-[9.5px] font-mono text-ink-4 uppercase tracking-widest truncate mt-0.5">
+                          {role.toLowerCase() === 'admin' ? 'FOUNDER & MD — SUPER ADMIN' : (role === 'Staff' ? 'NEW JOINER' : role)}
+                        </div>
+                      </div>
                     </div>
-                    <button onClick={() => { setShowUserDropdown(false); router.push('/dashboard/admin/settings'); }} className="w-full text-left px-3 py-2 text-sm text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-lg transition-colors">Settings</button>
+
+                    <button
+                      onClick={() => setShowUserDropdown(false)}
+                      className="w-7 h-7 rounded-lg border border-stone/40 dark:border-stone/20 flex items-center justify-center text-ink-4 hover:text-ink dark:hover:text-white transition-colors shrink-0"
+                      title="Close"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
+
+                  <div className="border-t border-stone/20 dark:border-stone/10" />
+
+                  {/* Status row */}
+                  <div className="px-4 py-3 flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-[#47B881] shrink-0" />
+                    <span className="font-serif text-sm text-ink dark:text-off-white font-medium">
+                      Available
+                    </span>
+                  </div>
+
+                  <div className="border-t border-stone/20 dark:border-stone/10" />
+
+                  {/* Menu Items with Icons */}
+                  <div className="p-2 space-y-0.5 font-serif text-sm">
+                    <button
+                      onClick={() => {
+                        setShowUserDropdown(false);
+                        router.push(role === 'Staff' ? '/dashboard/staff/team' : '/dashboard/admin/users');
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl transition-colors text-left group cursor-pointer"
+                    >
+                      <UserIcon className="w-4 h-4 text-[#B5B49E] dark:text-ink-4 group-hover:text-ink dark:group-hover:text-white transition-colors shrink-0" />
+                      <span>My Profile</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setShowUserDropdown(false);
+                        setShowSettingsModal(true);
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl transition-colors text-left group cursor-pointer"
+                    >
+                      <Settings className="w-4 h-4 text-[#B5B49E] dark:text-ink-4 group-hover:text-ink dark:group-hover:text-white transition-colors shrink-0" />
+                      <span>Settings</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setShowUserDropdown(false);
+                        setShowAppearanceModal(true);
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl transition-colors text-left group cursor-pointer"
+                    >
+                      <Contrast className="w-4 h-4 text-[#B5B49E] dark:text-ink-4 group-hover:text-ink dark:group-hover:text-white transition-colors shrink-0" />
+                      <span>Apperance</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setShowUserDropdown(false);
+                        setShowShortcutsModal(true);
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl transition-colors text-left group cursor-pointer"
+                    >
+                      <Command className="w-4 h-4 text-[#B5B49E] dark:text-ink-4 group-hover:text-ink dark:group-hover:text-white transition-colors shrink-0" />
+                      <span>Keyboard Shortcuts</span>
+                    </button>
+                  </div>
+
+                  <div className="border-t border-stone/20 dark:border-stone/10" />
+
+                  {/* Sign Out Row */}
                   <div className="p-2">
-                    <button onClick={handleLogout} className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded-lg transition-colors">Log out</button>
+                    <button
+                      onClick={() => {
+                        setShowUserDropdown(false);
+                        setShowLogoutConfirmModal(true);
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-[#E05252] hover:bg-[#E05252]/10 rounded-xl transition-colors text-left font-serif text-sm font-medium cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4 text-[#E05252] shrink-0" />
+                      <span>Sign Out</span>
+                    </button>
                   </div>
                 </div>
               )}
@@ -1179,6 +1492,43 @@ const [openStaffSections, setOpenStaffSections] = useState<Record<string, boolea
         </header>
 
         <main className="flex-1 p-8 overflow-auto">{children}</main>
+
+        {/* Global Modals Mounted on Shell */}
+        <IncomingCallModal />
+        <VideoRoomModal />
+        <FloatingCallOverlay />
+        <SettingsModal
+          isOpen={showSettingsModal}
+          onClose={() => setShowSettingsModal(false)}
+          user={user}
+        />
+
+        <AppearanceModal
+          isOpen={showAppearanceModal}
+          onClose={() => setShowAppearanceModal(false)}
+        />
+
+        <ConfirmLogoutModal
+          isOpen={showLogoutConfirmModal}
+          onClose={() => setShowLogoutConfirmModal(false)}
+          onConfirm={() => {
+            setShowLogoutConfirmModal(false);
+            handleLogout();
+          }}
+        />
+
+        {/* Global Keyboard Shortcuts Modal */}
+        <KeyboardShortcutsModal
+          isOpen={showShortcutsModal}
+          onClose={() => setShowShortcutsModal(false)}
+          onOpenSettings={() => {
+            setShowShortcutsModal(false);
+            setShowSettingsModal(true);
+          }}
+        />
+
+        {/* Floating Keyboard Shortcut Flash HUD */}
+        <KeyboardShortcutHUD hud={shortcutHUD} />
       </div>
     </div>
   );

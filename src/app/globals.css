@@ -43,6 +43,10 @@
     --bg-main: var(--color-ink);
     --text-main: var(--color-off-white);
   }
+  .grey {
+    --bg-main: #3E4A4E;
+    --text-main: #F7F6F2;
+  }
   body {
     background-color: var(--bg-main);
     color: var(--text-main);

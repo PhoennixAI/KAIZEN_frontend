@@ -45,6 +45,7 @@ export interface CalendarEventItem {
   calendarId: string;
   colorBadge: string;
   borderStyle?: string;
+  description?: string;
 }
 
 export interface CalendarItem {

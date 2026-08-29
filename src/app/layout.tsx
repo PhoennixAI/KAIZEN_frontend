@@ -55,7 +55,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col font-body selection:bg-olive selection:text-white" suppressHydrationWarning>
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} storageKey="kaizen-theme">
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} themes={['light', 'dark', 'grey']} storageKey="kaizen-theme">
           {children}
         </ThemeProvider>
       </body>

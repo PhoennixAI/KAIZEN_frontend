@@ -374,7 +374,7 @@ export default function UsersPage() {
         .catch(err => console.error('Failed to fetch profiles', err));
 
       api.get('/policies/categories')
-        .then(res => { if (res.data?.success) setAvailablePolicyCategories(res.data.data || []); })
+        .then(res => { if (res.data?.success) setAvailablePolicyCategories((res.data.data || []).map((c: any) => c.name || c)); })
         .catch(err => console.error('Failed to fetch policy categories', err));
 
       api.get('/policies/users-compliance')

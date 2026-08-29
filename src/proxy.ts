@@ -63,38 +63,47 @@ export default function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // ── 3. Protect dashboard routes ────────────────────────────────────────────
-  if (pathname.startsWith('/dashboard')) {
+  // ── 3. Protect dashboard, setup, welcome, and onboarding routes ─────────────
+  if (
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/setup') ||
+    pathname.startsWith('/welcome') ||
+    pathname.startsWith('/onboarding')
+  ) {
     if (!tokenCookie) {
-      // No token → send to login
-      return NextResponse.redirect(new URL('/login', request.url));
+      // No token → send to login with redirect parameter
+      const redirectUrl = pathname === '/dashboard' || pathname === '/dashboard/' ? '/login' : `/login?redirect=${encodeURIComponent(pathname)}`;
+      return NextResponse.redirect(new URL(redirectUrl, request.url));
     }
 
     const payload = decodeJwtPayload(tokenCookie);
 
     // Expired or invalid token → clear cookie + send to login
     if (!payload || (payload.exp && payload.exp * 1000 < Date.now())) {
-      const res = NextResponse.redirect(new URL('/login', request.url));
+      const redirectUrl = pathname === '/dashboard' || pathname === '/dashboard/' ? '/login' : `/login?redirect=${encodeURIComponent(pathname)}`;
+      const res = NextResponse.redirect(new URL(redirectUrl, request.url));
       res.cookies.delete('kaizen_access_token');
       return res;
     }
 
-    const role = getPrimaryRole(payload);
-    const allowedPrefix = getDashboardForRole(role);
+    if (pathname.startsWith('/dashboard')) {
+      const role = getPrimaryRole(payload);
+      const allowedPrefix = getDashboardForRole(role);
 
-    // Generic /dashboard → redirect to role dashboard
-    if (pathname === '/dashboard' || pathname === '/dashboard/') {
-      return NextResponse.redirect(new URL(allowedPrefix, request.url));
-    }
+      // Generic /dashboard → redirect to role dashboard
+      if (pathname === '/dashboard' || pathname === '/dashboard/') {
+        return NextResponse.redirect(new URL(allowedPrefix, request.url));
+      }
 
-    // Accessing the wrong role's dashboard → redirect to correct one
-    const allPrefixes = Object.values(ROLE_ROUTES);
-    const isOnWrongDashboard =
-      allPrefixes.some((p) => pathname.startsWith(p)) &&
-      !pathname.startsWith(allowedPrefix);
+      // Accessing the wrong role's dashboard → redirect to correct one
+      const allPrefixes = Object.values(ROLE_ROUTES);
+      const isOnWrongDashboard =
+        allPrefixes.some((p) => pathname.startsWith(p)) &&
+        !pathname.startsWith(allowedPrefix);
 
-    if (isOnWrongDashboard) {
-      return NextResponse.redirect(new URL(allowedPrefix, request.url));
+      if (isOnWrongDashboard) {
+        return NextResponse.redirect(new URL(allowedPrefix, request.url));
+      }
     }
   }
 

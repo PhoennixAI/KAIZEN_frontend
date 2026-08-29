@@ -6,13 +6,17 @@ import {
   Strikethrough, Link2, List, ListOrdered, Code, Type, AtSign, Smile,
   Paperclip, Trash2, Send, Clock, X, ChevronDown, Copy, RotateCcw,
   CheckCircle2, FileText, Image as ImageIcon, PanelLeft, PanelRight, UserPlus, Mic, Square,
-  Calendar, Loader2, Filter, ArrowUpRight
+  Calendar, Loader2, Filter, ArrowUpRight, Video
 } from 'lucide-react';
 import { useAuthUser } from './useAuthUser';
+import { DashboardShell, LoadingScreen } from './DashboardShell';
 import { toast } from '@/lib/toast';
 import api from '@/lib/api';
 import { useSocket } from '@/hooks/useSocket';
 import { useMessagesStore } from '@/store/messagesStore';
+import { useVideoStore } from '@/store/videoStore';
+import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { Suspense } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
@@ -80,9 +84,19 @@ const INITIAL_AI_CHAT = [
   },
 ];
 
-export function AdminMessagesDashboard() {
-  const user = useAuthUser('admin', 'view_messages');
+export function AdminMessagesDashboard({
+  useShell = false,
+  requiredRole = 'admin',
+}: {
+  useShell?: boolean;
+  requiredRole?: 'admin' | 'staff';
+} = {}) {
+  const user = useAuthUser(requiredRole, 'view_messages');
   const socket = useSocket(user?.id);
+
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
 
   const {
     channels,
@@ -132,6 +146,82 @@ export function AdminMessagesDashboard() {
   // Audio Recording
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
+
+  const { setActiveCall, setIncomingCall } = useVideoStore();
+  const [activeChannelHuddle, setActiveChannelHuddle] = useState<any | null>(null);
+
+  // Listen to active channel huddle state
+  useEffect(() => {
+    if (!socket || !activeChannelId) return;
+
+    socket.emit('channel:huddle:get', activeChannelId);
+
+    const handleHuddleUpdate = (data: any) => {
+      if (data.channelId === activeChannelId) {
+        setActiveChannelHuddle(data.huddle);
+      }
+    };
+
+    socket.on('channel:huddle:update', handleHuddleUpdate);
+    return () => {
+      socket.off('channel:huddle:update', handleHuddleUpdate);
+    };
+  }, [socket, activeChannelId]);
+
+  const handleStartVideoCall = async () => {
+    const targetChannelId = activeChannelId || (channels.length > 0 ? channels[0].id : 'general');
+    const roomId = activeDmId 
+      ? `dm_${[String(activeDmId), String(user?.id || 'admin')].sort().join('_')}` 
+      : `channel_${targetChannelId}`;
+    const callType = activeDmId ? 'dm' : 'channel';
+    const roomTitle = activeDmId 
+      ? `Call with ${currentDm?.name || 'Team Member'}` 
+      : `${currentChannel?.name ? '#' + currentChannel.name : 'Channel'} Huddle`;
+
+    try {
+      const participantName = user ? `${user.first_name} ${user.last_name}` : 'User';
+      const { data } = await api.post('/video/token', {
+        roomName: roomId,
+        participantName
+      });
+      
+      setActiveCall({
+        roomId,
+        roomTitle,
+        token: data.token,
+        serverUrl: data.serverUrl || process.env.NEXT_PUBLIC_LIVEKIT_URL || '',
+        isMinimized: false,
+        isAudioOnly: false,
+        callType
+      });
+
+      if (activeDmId) {
+        socket?.emit('call:invite', {
+          targetUserId: activeDmId,
+          roomId,
+          callerId: user?.id,
+          callerName: participantName,
+          callerAvatar: user?.avatar_url,
+          callType: 'dm'
+        });
+      } else if (targetChannelId) {
+        socket?.emit('channel:huddle:start', {
+          channelId: targetChannelId,
+          roomId,
+          roomTitle,
+          user: {
+            id: user?.id,
+            name: participantName,
+            avatar: user?.avatar_url
+          }
+        });
+      }
+    } catch (error: any) {
+      toast.error('Failed to start video call', error?.response?.data?.message || 'Connection error');
+      console.error(error);
+    }
+  };
+
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -170,8 +260,35 @@ export function AdminMessagesDashboard() {
   const currentDm = dmUsers.find(d => d.id === activeDmId);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageFeedRef = useRef<HTMLDivElement>(null);
 
-  // Fetch initial data
+  // Select Channel and update URL
+  const handleSelectChannel = useCallback((channelId: string) => {
+    setActiveChannelId(channelId);
+    setIsMobileSidebarOpen(false);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('dm');
+      url.searchParams.delete('user');
+      url.searchParams.delete('userId');
+      url.searchParams.set('channel', channelId);
+      window.history.replaceState(null, '', url.pathname + url.search);
+    }
+  }, [setActiveChannelId]);
+
+  // Select DM and update URL
+  const handleSelectDm = useCallback((userId: string) => {
+    setActiveDmId(userId);
+    setIsMobileSidebarOpen(false);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('channel');
+      url.searchParams.set('dm', userId);
+      window.history.replaceState(null, '', url.pathname + url.search);
+    }
+  }, [setActiveDmId]);
+
+  // Fetch initial channels and users, resolving searchParams if provided
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -179,19 +296,109 @@ export function AdminMessagesDashboard() {
           api.get('/messages/channels'),
           api.get('/messages/users')
         ]);
-        setChannels(channelsRes.data.data);
-        setDmUsers(usersRes.data.data);
+        const fetchedChannels = channelsRes.data?.data || [];
+        const fetchedDmUsers = usersRes.data?.data || [];
+        setChannels(fetchedChannels);
+        setDmUsers(fetchedDmUsers);
         
-        // Select first channel by default if none selected
-        if (!activeChannelId && !activeDmId && channelsRes.data.data.length > 0) {
-          setActiveChannelId(channelsRes.data.data[0].id);
+        const channelParam = searchParams.get('channel');
+        const dmParam = searchParams.get('dm') || searchParams.get('user') || searchParams.get('userId');
+
+        if (channelParam && fetchedChannels.length > 0) {
+          const matched = fetchedChannels.find(
+            (c: any) => c.id === channelParam || 
+                 c.name?.toLowerCase() === channelParam.toLowerCase() ||
+                 c.name?.toLowerCase() === channelParam.replace(/^#/, '').toLowerCase()
+          );
+          if (matched) {
+            setActiveChannelId(matched.id);
+            return;
+          }
+        }
+
+        if (dmParam) {
+          const matchedDm = fetchedDmUsers.find((u: any) => u.id === dmParam || u.name?.toLowerCase() === dmParam.toLowerCase());
+          if (matchedDm) {
+            setActiveDmId(matchedDm.id);
+            return;
+          } else {
+            // If user isn't in recent DMs, fetch user info and add them to dmUsers!
+            try {
+              const uRes = await api.get(`/users/${dmParam}`);
+              if (uRes.data?.success && uRes.data.data) {
+                const u = uRes.data.data;
+                const first = u.first_name || '';
+                const last = u.last_name || '';
+                const fullName = u.preferred_name?.trim() || `${first} ${last}`.trim() || u.email || 'Team Member';
+                const initials = `${first?.[0] || u.email?.[0] || 'U'}${last?.[0] || ''}`.toUpperCase();
+                const newDmUser: DirectMessageUser = {
+                  id: u.id,
+                  name: fullName,
+                  avatarInitials: initials,
+                  status: (u.status || 'online') as any
+                };
+                setDmUsers([...fetchedDmUsers.filter((d: any) => d.id !== u.id), newDmUser]);
+                setActiveDmId(u.id);
+                return;
+              }
+            } catch (err) {
+              try {
+                const teamRes = await api.get('/users/team');
+                if (teamRes.data?.success && Array.isArray(teamRes.data.data)) {
+                  const found = teamRes.data.data.find((tu: any) => tu.id === dmParam || tu.email === dmParam || tu.first_name?.toLowerCase() === dmParam.toLowerCase());
+                  if (found) {
+                    const first = found.first_name || '';
+                    const last = found.last_name || '';
+                    const fullName = found.preferred_name?.trim() || `${first} ${last}`.trim() || found.email || 'Team Member';
+                    const initials = `${first?.[0] || found.email?.[0] || 'U'}${last?.[0] || ''}`.toUpperCase();
+                    const newDmUser: DirectMessageUser = {
+                      id: found.id,
+                      name: fullName,
+                      avatarInitials: initials,
+                      status: 'online'
+                    };
+                    setDmUsers([...fetchedDmUsers.filter((d: any) => d.id !== found.id), newDmUser]);
+                    setActiveDmId(found.id);
+                    return;
+                  }
+                }
+              } catch (_) {}
+            }
+          }
+        }
+
+        // Default fallback: select first channel if nothing selected
+        if (!activeChannelId && !activeDmId && fetchedChannels.length > 0) {
+          setActiveChannelId(fetchedChannels[0].id);
         }
       } catch (err) {
         toast.error('Error', 'Failed to load channels and users');
       }
     };
     fetchData();
-  }, []);
+  }, [searchParams]);
+
+  // Synchronize when URL search parameters change dynamically
+  useEffect(() => {
+    const channelParam = searchParams.get('channel');
+    const dmParam = searchParams.get('dm') || searchParams.get('user') || searchParams.get('userId');
+
+    if (channelParam && channels.length > 0) {
+      const matched = channels.find(
+        c => c.id === channelParam || 
+             c.name?.toLowerCase() === channelParam.toLowerCase() ||
+             c.name?.toLowerCase() === channelParam.replace(/^#/, '').toLowerCase()
+      );
+      if (matched && activeChannelId !== matched.id) {
+        setActiveChannelId(matched.id);
+      }
+    } else if (dmParam && dmUsers.length > 0) {
+      const matchedDm = dmUsers.find(u => u.id === dmParam || u.name?.toLowerCase() === dmParam.toLowerCase());
+      if (matchedDm && activeDmId !== matchedDm.id) {
+        setActiveDmId(matchedDm.id);
+      }
+    }
+  }, [searchParams, channels, dmUsers, activeChannelId, activeDmId]);
 
   // Fetch history when active target changes
   useEffect(() => {
@@ -373,8 +580,10 @@ export function AdminMessagesDashboard() {
 
   const scrollToBottom = () => {
     setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 100);
+      if (messageFeedRef.current) {
+        messageFeedRef.current.scrollTop = messageFeedRef.current.scrollHeight;
+      }
+    }, 50);
   };
 
   // --- RICH COMPOSER FUNCTIONS ---
@@ -806,7 +1015,9 @@ export function AdminMessagesDashboard() {
     });
   };
 
-  return (
+  if (!user) return <LoadingScreen />;
+
+  const mainContent = (
     <div className="h-[calc(100vh-135px)] flex flex-col lg:flex-row bg-white dark:bg-ink rounded-2xl border border-stone/60 dark:border-stone/20 overflow-hidden shadow-sm relative">
       
       {/* ADD MEMBER MODAL */}
@@ -1032,7 +1243,7 @@ export function AdminMessagesDashboard() {
                         return (
                           <button
                             key={ch.id}
-                            onClick={() => { setActiveChannelId(ch.id); setIsMobileSidebarOpen(false); }}
+                            onClick={() => handleSelectChannel(ch.id)}
                             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors text-left ${
                               isSelected
                                 ? 'bg-stone/40 dark:bg-stone/30 font-semibold text-ink dark:text-white'
@@ -1065,7 +1276,7 @@ export function AdminMessagesDashboard() {
                     return (
                       <button
                         key={dm.id}
-                        onClick={() => { setActiveDmId(dm.id); setIsMobileSidebarOpen(false); }}
+                        onClick={() => handleSelectDm(dm.id)}
                         className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors text-left ${
                           isSelected
                             ? 'bg-stone/40 dark:bg-stone/30 font-semibold text-ink dark:text-white'
@@ -1099,9 +1310,9 @@ export function AdminMessagesDashboard() {
       )}
 
       {/* COLUMN 2: Main Chat Room & Composer */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-ink-2">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-white dark:bg-ink-2 h-full overflow-hidden relative">
         {/* Header */}
-        <div className="px-6 py-3.5 border-b border-stone/30 dark:border-stone/20 flex items-center justify-between shrink-0">
+        <div className="px-6 py-3.5 border-b border-stone/30 dark:border-stone/20 flex items-center justify-between shrink-0 bg-white dark:bg-ink-2 z-10 sticky top-0">
           <div className="flex items-center gap-3 min-w-0">
             {/* Mobile: channels toggle (hamburger) */}
             <button
@@ -1123,6 +1334,13 @@ export function AdminMessagesDashboard() {
             )}
           </div>
           <div className="flex items-center gap-1 text-ink-4">
+            <button
+              onClick={handleStartVideoCall}
+              className="p-1.5 rounded-lg hover:bg-stone/20 dark:hover:bg-stone/30 hover:text-emerald-500 transition-colors"
+              title={activeDmId ? "Start Video Call" : "Start Huddle"}
+            >
+              <Video className="w-4 h-4" />
+            </button>
             {currentChannel && !activeDmId && user?.permissions.includes('add_member') && (
               <button 
                 onClick={() => setShowAddMemberModal(true)}
@@ -1179,6 +1397,26 @@ export function AdminMessagesDashboard() {
             </button>
           </div>
         </div>
+
+        {/* Live Channel Huddle Bar */}
+        {activeChannelHuddle && !activeDmId && (
+          <div className="bg-emerald-500/10 dark:bg-emerald-500/15 border-b border-emerald-500/20 px-4 py-2 flex items-center justify-between animate-in slide-in-from-top-1">
+            <div className="flex items-center gap-2.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0" />
+              <span className="font-mono text-xs font-semibold text-emerald-400">Live Huddle in progress</span>
+              <span className="font-mono text-[11px] text-ink-4">
+                ({activeChannelHuddle.participants?.length || 1} {activeChannelHuddle.participants?.length === 1 ? 'participant' : 'participants'})
+              </span>
+            </div>
+            <button
+              onClick={handleStartVideoCall}
+              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-mono text-[11px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <Video className="w-3.5 h-3.5" />
+              <span>Join Huddle</span>
+            </button>
+          </div>
+        )}
 
         {/* Pinned Messages Panel */}
         {showPinnedDrawer && (
@@ -1475,14 +1713,14 @@ export function AdminMessagesDashboard() {
         )}
 
         {/* Message Feed */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div ref={messageFeedRef} className="flex-1 overflow-y-auto min-h-0 p-6 space-y-6">
           {renderMessageFeed()}
           <div ref={messagesEndRef} />
         </div>
 
         {/* Rich Message Composer */}
         {user?.permissions.includes('send_message') && (
-          <div className="p-4 border-t border-stone/30 dark:border-stone/20 bg-fog/30 dark:bg-slate-dark/10 space-y-3 relative">
+          <div className="p-4 border-t border-stone/30 dark:border-stone/20 bg-fog/30 dark:bg-slate-dark/10 space-y-3 relative shrink-0">
             
             {/* Mentions Dropdown */}
             {showMentions && (
@@ -1758,4 +1996,16 @@ export function AdminMessagesDashboard() {
       )}
     </div>
   );
+
+  if (!useShell) return mainContent;
+
+  return (
+    <DashboardShell user={user} accentColor="bg-olive/20 text-olive-dark" role="Staff" activeNav="messages">
+      {mainContent}
+    </DashboardShell>
+  );
+}
+
+export function StaffMessagesDashboard() {
+  return <AdminMessagesDashboard useShell={true} requiredRole="staff" />;
 }

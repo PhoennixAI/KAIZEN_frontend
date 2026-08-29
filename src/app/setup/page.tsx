@@ -25,18 +25,28 @@ export default function SetupPage() {
   const [profile, setProfile] = useState<any>(null);
 
   useEffect(() => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('kaizen_access_token') : null;
+    if (!token) {
+      router.push('/login?redirect=/setup');
+      return;
+    }
+
     const fetchProfile = async () => {
       try {
         const res = await api.get('/onboarding/me');
         if (res.data?.success) {
           setProfile(res.data.data);
         }
-      } catch (err) {
+      } catch (err: any) {
+        if (err.response?.status === 401) {
+          router.push('/login?redirect=/setup');
+          return;
+        }
         console.error('Failed to fetch onboarding profile:', err);
       }
     };
     fetchProfile();
-  }, []);
+  }, [router]);
 
   const handleNext = () => {
     if (currentStep < 5) setCurrentStep(c => c + 1);
