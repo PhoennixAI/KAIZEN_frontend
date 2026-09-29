@@ -92,7 +92,7 @@ export function KeyboardShortcutsModal({
       icon: RotateCcw,
       keys: ['Ctrl', 'Shift', 'R'],
       macKeys: ['⌘', 'Shift', 'R'],
-      action: (r) => r.push(`${basePath}/calendar`)
+      action: (r) => r.push(isStaffRole ? `${basePath}/calendar` : '/dashboard/admin/ritual')
     },
     {
       id: 'delivery',
@@ -119,7 +119,7 @@ export function KeyboardShortcutsModal({
       icon: UserCheck,
       keys: ['Ctrl', 'Shift', 'C'],
       macKeys: ['⌘', 'Shift', 'C'],
-      action: (r) => r.push(`${basePath}/users`)
+      action: (r) => r.push(`${basePath}/users?role=client`)
     },
     {
       id: 'partners',
@@ -128,15 +128,15 @@ export function KeyboardShortcutsModal({
       icon: Briefcase,
       keys: ['Ctrl', 'Shift', 'Alt', 'P'],
       macKeys: ['⌘', 'Shift', '⌥', 'P'],
-      action: (r) => r.push(`${basePath}/users`)
+      action: (r) => r.push(`${basePath}/users?role=partner`)
     },
     {
       id: 'teams',
       category: 'NAVIGATE',
       title: 'Teams',
       icon: Users,
-      keys: ['Ctrl', 'Shift', 'T'],
-      macKeys: ['⌘', 'Shift', 'T'],
+      keys: ['Ctrl', 'Shift', 'U'],
+      macKeys: ['⌘', 'Shift', 'U'],
       action: (r) => r.push(`${basePath}/users`)
     },
     {
@@ -192,10 +192,7 @@ export function KeyboardShortcutsModal({
       icon: Settings,
       keys: ['Ctrl', ','],
       macKeys: ['⌘', ','],
-      action: (r, cb) => {
-        if (cb?.onOpenSettings) cb.onOpenSettings();
-        else r.push(`${basePath}/settings`);
-      }
+      action: (r) => r.push(`${basePath}/settings`)
     },
 
     // QUICK ACCESS

@@ -38,9 +38,9 @@ export function useKeyboardShortcuts({
       // Check if user is typing in an input/textarea/editable element
       const target = e.target as HTMLElement | null;
       const isEditing = target && (
-        target.tagName === 'INPUT' || 
-        target.tagName === 'TEXTAREA' || 
-        target.tagName === 'SELECT' || 
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
         target.isContentEditable
       );
 
@@ -60,6 +60,7 @@ export function useKeyboardShortcuts({
       // 2. Global Search: Cmd+K / Ctrl+K
       if (modifierKey && key === 'k' && !e.shiftKey) {
         e.preventDefault();
+        e.stopPropagation();
         flash([modLabel, 'K'], 'Global Search');
         if (onOpenSearch) onOpenSearch();
         return;
@@ -85,6 +86,15 @@ export function useKeyboardShortcuts({
       // Avoid executing navigation shortcuts while actively typing in text fields
       if (isEditing) return;
 
+      // Safe alternative for Teams: Cmd+Option+T / Ctrl+Alt+T
+      if (modifierKey && e.altKey && key === 't') {
+        e.preventDefault();
+        e.stopPropagation();
+        flash([modLabel, '⌥', 'T'], 'Teams');
+        router.push(`${basePath}/users`);
+        return;
+      }
+
       // 5. Navigate with Ctrl+Shift / Cmd+Shift combinations
       if (modifierKey && e.shiftKey) {
         switch (key) {
@@ -98,10 +108,10 @@ export function useKeyboardShortcuts({
             flash([modLabel, 'Shift', 'I'], 'Inbox');
             router.push('/dashboard/admin/inbox');
             break;
-          case 'r': // Rituals / Calendar
+          case 'r': // Rituals
             e.preventDefault();
             flash([modLabel, 'Shift', 'R'], 'Ritual');
-            router.push(`${basePath}/calendar`);
+            router.push(isStaff ? `${basePath}/calendar` : '/dashboard/admin/ritual');
             break;
           case 'd': // Documents
             e.preventDefault();
@@ -113,14 +123,21 @@ export function useKeyboardShortcuts({
             flash([modLabel, 'Shift', 'P'], 'Pipeline');
             router.push(`${basePath}/policies`);
             break;
-          case 'c': // Clients
+          case 'c': // Clients (Filter by client role)
             e.preventDefault();
             flash([modLabel, 'Shift', 'C'], 'Clients');
-            router.push(`${basePath}/users`);
+            router.push(`${basePath}/users?role=client`);
             break;
           case 't': // Teams
             e.preventDefault();
+            e.stopPropagation();
             flash([modLabel, 'Shift', 'T'], 'Teams');
+            router.push(`${basePath}/users`);
+            break;
+          case 'u': // Teams / Team Directory (Safe browser alternative for Cmd+Shift+T)
+            e.preventDefault();
+            e.stopPropagation();
+            flash([modLabel, 'Shift', 'U'], 'Team Directory');
             router.push(`${basePath}/users`);
             break;
           case 'm': // Messages
@@ -150,7 +167,7 @@ export function useKeyboardShortcuts({
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [router, pathname, onOpenShortcuts, onOpenSettings, onOpenSearch, onToggleKairos, onCloseModals, onTriggerHUD]);
 }

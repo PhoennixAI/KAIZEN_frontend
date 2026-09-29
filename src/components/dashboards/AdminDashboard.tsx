@@ -137,8 +137,9 @@ export function AdminDashboard() {
   // Team Today State
   const [teamCapacities, setTeamCapacities] = useState<TeamMemberData[]>(DEFAULT_TEAM_CAPACITIES);
   
-  // Today's Schedule State (populated from Calendar)
-  const [scheduleItems, setScheduleItems] = useState<any[]>(DEFAULT_SCHEDULE_ITEMS);
+  // Today's / Upcoming Schedule State (populated from Calendar)
+  const [scheduleItems, setScheduleItems] = useState<any[]>([]);
+  const [isFutureSchedule, setIsFutureSchedule] = useState(false);
   const [selectedScheduleEvent, setSelectedScheduleEvent] = useState<any | null>(null);
   const { setActiveCall } = useVideoStore();
 
@@ -241,45 +242,112 @@ export function AdminDashboard() {
       }
     };
 
-    // 2. Fetch User Calendar Events
+    // 2. Fetch User Calendar Events (Strictly Upcoming & Today)
     const fetchCalendar = async () => {
       try {
         const res = await api.get('/calendar');
-        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+        if (res.data?.success && Array.isArray(res.data.data)) {
           const events = res.data.data;
           
-          const todayDate = new Date();
-          const todayStr = todayDate.toISOString().split('T')[0];
-          
-          let todayEvents = events.filter((ev: any) => ev.date_str === todayStr);
-          if (todayEvents.length === 0) {
-            // Take the first available schedule items if none match exact today's ISO date
-            todayEvents = events.slice(0, 4);
-          }
+          const now = new Date();
+          const todayYear = now.getFullYear();
+          const todayMonth = String(now.getMonth() + 1).padStart(2, '0');
+          const todayDay = String(now.getDate()).padStart(2, '0');
+          const todayStr = `${todayYear}-${todayMonth}-${todayDay}`;
+          const currentHour = now.getHours();
+          const currentMinute = now.getMinutes();
 
-          if (todayEvents.length > 0) {
-            const mappedSchedule = todayEvents.map((ev: any) => {
-              let timeStr = '09:30';
-              if (ev.start_time) {
-                timeStr = ev.start_time;
-              } else if (ev.hour !== undefined && ev.hour !== null) {
-                timeStr = `${String(ev.hour).padStart(2, '0')}:00`;
+          // 1) Filter events scheduled for today that haven't passed
+          const todayUpcomingEvents = events.filter((ev: any) => {
+            if (ev.date_str !== todayStr) return false;
+
+            let evHour = ev.hour;
+            let evMinute = 0;
+            if (ev.start_time) {
+              const parts = ev.start_time.split(':');
+              evHour = parseInt(parts[0], 10);
+              evMinute = parseInt(parts[1], 10) || 0;
+            }
+
+            if (evHour !== undefined && evHour !== null && !isNaN(evHour)) {
+              const evTotalMinutes = evHour * 60 + evMinute;
+              const currentTotalMinutes = currentHour * 60 + currentMinute;
+              // If event ended > 30 mins ago, consider it passed
+              if (evTotalMinutes + 30 < currentTotalMinutes) {
+                return false;
               }
+            }
+            return true;
+          });
 
-              return {
-                id: ev.id,
-                time: timeStr,
-                timeStr,
-                dateStr: ev.date_str || todayStr,
-                title: ev.title,
-                sub: ev.location || ev.category || 'Meeting',
-                category: ev.category || 'Meeting',
-                description: ev.description || '',
-                colorBadge: 'bg-olive text-white'
-              };
+          // Sort today's upcoming events chronologically by start time
+          todayUpcomingEvents.sort((a: any, b: any) => {
+            const timeA = a.start_time || `${String(a.hour || 0).padStart(2, '0')}:00`;
+            const timeB = b.start_time || `${String(b.hour || 0).padStart(2, '0')}:00`;
+            return timeA.localeCompare(timeB);
+          });
+
+          // 2) If no events remaining today, look for upcoming future events (date_str > todayStr)
+          let targetEvents = todayUpcomingEvents;
+          let showingFuture = false;
+
+          if (targetEvents.length === 0) {
+            const futureEvents = events.filter((ev: any) => ev.date_str && ev.date_str > todayStr);
+            futureEvents.sort((a: any, b: any) => {
+              if (a.date_str !== b.date_str) {
+                return a.date_str.localeCompare(b.date_str);
+              }
+              const timeA = a.start_time || `${String(a.hour || 0).padStart(2, '0')}:00`;
+              const timeB = b.start_time || `${String(b.hour || 0).padStart(2, '0')}:00`;
+              return timeA.localeCompare(timeB);
             });
-            setScheduleItems(mappedSchedule);
+
+            targetEvents = futureEvents.slice(0, 4);
+            if (targetEvents.length > 0) {
+              showingFuture = true;
+            }
           }
+
+          setIsFutureSchedule(showingFuture);
+
+          const formatDateLabel = (dateStr: string) => {
+            if (!dateStr) return '';
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const evDate = new Date(y, m - 1, d);
+            const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+            if (evDate.toDateString() === tomorrow.toDateString()) {
+              return 'Tomorrow';
+            }
+            return evDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+          };
+
+          const mappedSchedule = targetEvents.map((ev: any) => {
+            let timeStr = '09:30';
+            if (ev.start_time) {
+              timeStr = ev.start_time;
+            } else if (ev.hour !== undefined && ev.hour !== null) {
+              timeStr = `${String(ev.hour).padStart(2, '0')}:00`;
+            }
+
+            let sub = ev.location || ev.category || 'Meeting';
+            if (showingFuture && ev.date_str) {
+              sub = `${formatDateLabel(ev.date_str)} · ${sub}`;
+            }
+
+            return {
+              id: ev.id,
+              time: timeStr,
+              timeStr,
+              dateStr: ev.date_str || todayStr,
+              title: ev.title,
+              sub,
+              category: ev.category || 'Meeting',
+              description: ev.description || '',
+              colorBadge: 'bg-olive text-white'
+            };
+          });
+
+          setScheduleItems(mappedSchedule);
         }
       } catch (err) {
         console.error('Failed to fetch calendar events for dashboard:', err);
@@ -584,11 +652,11 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          {/* TODAY'S SCHEDULE */}
+          {/* TODAY'S / UPCOMING SCHEDULE */}
           <div>
             <div className="flex items-center justify-between mb-2.5">
               <h2 className="font-mono text-xs uppercase tracking-widest text-ink dark:text-off-white font-bold">
-                TODAY&apos;S SCHEDULE
+                {isFutureSchedule ? 'UPCOMING SCHEDULE' : "TODAY'S SCHEDULE"}
               </h2>
               <a 
                 href="/dashboard/admin/calendar" 
@@ -600,8 +668,21 @@ export function AdminDashboard() {
             </div>
             <div className="bg-white dark:bg-[#1A1F22] rounded-xl border border-stone/60 dark:border-stone/20 p-5 shadow-xs divide-y divide-stone/30 dark:divide-stone/20">
               {scheduleItems.length === 0 ? (
-                <div className="py-6 text-center text-ink-4 font-mono text-xs">
-                  No events scheduled for today.
+                <div className="py-6 text-center text-ink-4">
+                  <Calendar className="w-5 h-5 mx-auto mb-2 text-stone/50 dark:text-stone/40" />
+                  <div className="font-serif text-sm text-ink dark:text-off-white mb-1">
+                    No upcoming events scheduled
+                  </div>
+                  <p className="font-mono text-[11px] text-ink-4 mb-3">
+                    Your schedule is clear. Check the calendar for upcoming team rituals.
+                  </p>
+                  <a
+                    href="/dashboard/admin/calendar"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone/60 dark:border-stone/30 text-xs font-mono font-medium text-ink dark:text-off-white hover:bg-stone/10 transition-colors"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-olive" />
+                    <span>Open Calendar</span>
+                  </a>
                 </div>
               ) : (
                 scheduleItems.map((item, idx) => (

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { User } from './types';
+import api from '@/lib/api';
 
 export function useAuthUser(expectedRole?: string, expectedPermission?: string) {
   const router = useRouter();
@@ -68,11 +69,9 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
 
       // ── Silently enrich with full name from /auth/me in the background ──
       // This updates the displayed name once the API responds, without blocking render.
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
-      fetch(`${apiBase}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
-        .then((r) => r.json())
-        .then((body) => {
-          const u = body?.data?.user;
+      api.get('/auth/me')
+        .then((res) => {
+          const u = res.data?.data?.user;
           if (u) {
             const freshRoles = u.roles || [];
             const freshPermissions = u.permissions || [];

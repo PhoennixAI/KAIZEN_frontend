@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Layers, LayoutDashboard, FolderKanban, Users, Settings, Bell, LogOut, Activity, User as UserIcon, UserPlus, FileText, Calendar, Hash, Building2, Compass, Loader2, X, Contrast, Command } from 'lucide-react';
+import { Layers, LayoutDashboard, FolderKanban, Users, Settings, Bell, LogOut, Activity, User as UserIcon, UserPlus, FileText, Calendar, Hash, Building2, Compass, Loader2, X, Contrast, Command, ChevronRight } from 'lucide-react';
 import { Home01Icon, Task01Icon, LegalDocument01Icon, UserGroup02Icon, Message01Icon, Calendar01Icon, ArrowDown01Icon, HeadsetIcon, Search02Icon } from 'hugeicons-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { User } from './types';
@@ -53,6 +53,7 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const isDeliveryPage = pathname?.includes('/delivery') || activeNav === 'delivery';
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -96,7 +97,8 @@ export function DashboardShell({
     departments: any[];
     calendars: any[];
     onboarding: any[];
-  }>({ users: [], channels: [], policies: [], departments: [], calendars: [], onboarding: [] });
+    documents?: any[];
+  }>({ users: [], channels: [], policies: [], departments: [], calendars: [], onboarding: [], documents: [] });
   const [isSearching, setIsSearching] = useState(false);
   const { getTotalUnread, setChannels, setDmUsers, channels, incrementUnreadChannel, incrementUnreadDm } = useMessagesStore();
   const { activeCall, setIncomingCall, setMinimized, setActiveCall } = useVideoStore();
@@ -105,9 +107,11 @@ export function DashboardShell({
   // Global Keyboard Shortcuts
   useKeyboardShortcuts({
     onOpenShortcuts: () => setShowShortcutsModal(true),
-    onOpenSettings: () => setShowSettingsModal(true),
+    onOpenSearch: () => setShowSearchModal(prev => !prev),
+    onOpenSettings: () => router.push(role === 'Staff' ? '/dashboard/staff/settings' : '/dashboard/admin/settings'),
     onCloseModals: () => {
       setShowShortcutsModal(false);
+      setShowSearchModal(false);
       setShowSettingsModal(false);
       setShowAppearanceModal(false);
       setShowLogoutConfirmModal(false);
@@ -129,14 +133,19 @@ export function DashboardShell({
       if (!user?.permissions?.includes('view_messages')) return;
       try {
         if (channels.length > 0) return;
-        const [channelsRes, usersRes] = await Promise.all([
+        const [channelsSettled, usersSettled] = await Promise.allSettled([
           api.get('/messages/channels'),
           api.get('/messages/users')
         ]);
-        setChannels(channelsRes.data.data);
-        setDmUsers(usersRes.data.data);
+        if (channelsSettled.status === 'fulfilled' && Array.isArray(channelsSettled.value.data?.data)) {
+          setChannels(channelsSettled.value.data.data);
+        }
+        if (usersSettled.status === 'fulfilled' && Array.isArray(usersSettled.value.data?.data)) {
+          setDmUsers(usersSettled.value.data.data);
+        }
       } catch (err) {
-        console.error('Failed to load unread counts', err);
+        // Safe silent catch to prevent dev overlay disruptions
+        console.warn('Could not load unread message counts');
       }
     };
     fetchCounts();
@@ -227,12 +236,29 @@ export function DashboardShell({
     };
   }, [socket, setIncomingCall, activeCall, setActiveCall]);
 
-  const formattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const formattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   
   // Calculate dynamic breadcrumb based on URL
   const pathParts = pathname?.split('/').filter(Boolean) || [];
-  const currentPageRaw = pathParts.length > 2 ? pathParts[2] : (pathParts.length > 1 ? pathParts[1] : 'Home');
-  const currentPage = currentPageRaw.charAt(0).toUpperCase() + currentPageRaw.slice(1);
+  const isHome = pathParts.length <= 2;
+  const currentPageRaw = !isHome ? pathParts[2] : '';
+  const PAGE_NAMES: Record<string, string> = {
+    inbox: 'Inbox',
+    messages: 'Messages',
+    calendar: 'Calendar',
+    team: 'Team',
+    users: 'Users',
+    roles: 'Roles',
+    policies: 'Policies',
+    documents: 'Documents',
+    onboarding: 'Onboarding',
+    rituals: 'Rituals',
+    settings: 'Settings',
+  };
+  const currentPage = currentPageRaw 
+    ? (PAGE_NAMES[currentPageRaw.toLowerCase()] || (currentPageRaw.charAt(0).toUpperCase() + currentPageRaw.slice(1)))
+    : null;
+  const homePath = role?.toLowerCase() === 'admin' ? '/dashboard/admin' : '/dashboard/staff';
 
   const defaultTeamMembers = [
     { initials: 'VW', name: 'Valerie Wilcox', role: 'Founder & MD', bg: 'bg-slate-800', avatar_url: '/avatars/valerie.jpg' },
@@ -378,7 +404,7 @@ export function DashboardShell({
       title: 'WORK',
       collapsible: true,
       items: [
-        { icon: <Task01Icon className="w-4 h-4" />, label: 'Delivery', href: '#', key: 'delivery' },
+        { icon: <Task01Icon className="w-4 h-4" />, label: 'Delivery', href: '/dashboard/admin/delivery', key: 'delivery' },
         {
           icon: <FolderKanban className="w-4 h-4" />,
           label: 'Pipeline',
@@ -398,8 +424,8 @@ export function DashboardShell({
       title: 'PEOPLE',
       collapsible: true,
       items: [
-        { icon: <UserIcon className="w-4 h-4" />, label: 'Clients', href: '#', key: 'clients' },
-        { icon: <UserGroup02Icon className="w-4 h-4" />, label: 'Partners', href: '#', key: 'partners' },
+        { icon: <UserIcon className="w-4 h-4" />, label: 'Clients', href: '/dashboard/admin/users?role=client', key: 'clients' },
+        { icon: <UserGroup02Icon className="w-4 h-4" />, label: 'Partners', href: '/dashboard/admin/users?role=partner', key: 'partners' },
         { icon: <Users className="w-4 h-4" />, label: 'Team Directory', href: '/dashboard/admin/users', key: 'team', permission: 'view_team_directory' },
       ],
     },
@@ -508,13 +534,25 @@ export function DashboardShell({
 
         <div className="mb-3 px-1 shrink-0">
           {isCollapsed ? (
-            <div className="flex justify-center py-2 border border-white/20 rounded-xl text-white/50 hover:text-white cursor-pointer" title="Global search">
+            <div 
+              onClick={() => setShowSearchModal(true)} 
+              className="flex justify-center py-2 border border-white/20 rounded-xl text-white/50 hover:text-white cursor-pointer transition-colors" 
+              title="Global search (⌘K)"
+            >
               <Search02Icon className="w-4 h-4" />
             </div>
           ) : (
-            <div className="relative flex items-center">
+            <div 
+              onClick={() => setShowSearchModal(true)} 
+              className="relative flex items-center cursor-pointer"
+            >
               <Search02Icon className="w-4 h-4 text-white/50 absolute left-3.5" />
-              <input type="text" placeholder="Global search ⌘K" className="w-full bg-white/5 text-white/90 placeholder-white/40 text-xs font-mono py-2 pl-9 pr-3 rounded-xl border border-white/20 outline-none focus:border-white/40 transition-colors" />
+              <input 
+                type="text" 
+                readOnly 
+                placeholder="Global search ⌘K" 
+                className="w-full bg-white/5 text-white/90 placeholder-white/40 text-xs font-mono py-2 pl-9 pr-3 rounded-xl border border-white/20 outline-none focus:border-white/40 transition-colors cursor-pointer" 
+              />
             </div>
           )}
         </div>
@@ -873,7 +911,8 @@ export function DashboardShell({
 
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="bg-white dark:bg-[#1A1F22] border-b border-stone/60 dark:border-stone/20 px-4 md:px-8 py-3.5 flex items-center justify-between">
+        {!isDeliveryPage && (
+          <header className="bg-white dark:bg-[#1A1F22] border-b border-stone/60 dark:border-stone/20 px-4 md:px-8 py-3.5 flex items-center justify-between">
           <div className="flex items-center gap-3 font-mono text-xs">
             {/* Mobile/Tablet hamburger to open main nav */}
             <button
@@ -886,13 +925,20 @@ export function DashboardShell({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
-            <span className="font-semibold text-ink dark:text-white tracking-wide">KAIZEN <span className="text-olive">OS</span></span>
-            <span className="text-stone font-medium hidden sm:inline">/</span>
-            <span className="text-ink-2 dark:text-slate-light font-medium hidden sm:inline">Home</span>
-            <span className="text-stone font-medium hidden sm:inline">/</span>
-            <span className="text-ink-2 dark:text-slate-light font-medium hidden sm:inline">{currentPage}</span>
-            <span className="text-stone font-medium hidden lg:inline">/</span>
-            <span className="text-ink-4 hidden lg:inline">{formattedDate}</span>
+            <Link 
+              href={homePath} 
+              className="text-ink-2 hover:text-ink dark:text-slate-light dark:hover:text-white font-medium transition-colors cursor-pointer"
+            >
+              Home
+            </Link>
+            {currentPage && (
+              <>
+                <ChevronRight className="w-3.5 h-3.5 text-stone dark:text-stone/40 shrink-0" />
+                <span className="text-ink dark:text-off-white font-medium">{currentPage}</span>
+              </>
+            )}
+            <ChevronRight className="w-3.5 h-3.5 text-stone dark:text-stone/40 shrink-0 hidden sm:inline" />
+            <span className="text-ink-4 hidden sm:inline">{formattedDate}</span>
           </div>
 
           <div className="flex items-center gap-4 ml-auto">
@@ -981,11 +1027,14 @@ export function DashboardShell({
               </button>
               
               {showSearchModal && (
-                <>
+                <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-start justify-center pt-20 p-4 animate-in fade-in duration-150">
                   {/* Backdrop for click outside */}
-                  <div className="fixed inset-0 z-40" onClick={() => setShowSearchModal(false)} />
+                  <div className="fixed inset-0" onClick={() => setShowSearchModal(false)} />
                   
-                  <div className="absolute top-11 right-0 w-[340px] sm:w-[460px] bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-2xl shadow-2xl z-50 flex flex-col max-h-[75vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                  <div 
+                    className="relative w-full max-w-xl bg-white dark:bg-[#1A1F22] border border-stone/40 dark:border-stone/20 rounded-2xl shadow-2xl z-10 flex flex-col max-h-[75vh] overflow-hidden animate-in zoom-in-95 duration-150"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     {/* Search Input Bar */}
                     <div className="p-3.5 border-b border-stone/30 dark:border-stone/20 flex items-center gap-2.5 bg-stone/5 dark:bg-stone/5">
                       <Search02Icon className="w-4 h-4 text-olive shrink-0" />
@@ -1260,13 +1309,44 @@ export function DashboardShell({
                                   </div>
                                 </div>
                               )}
+
+                              {/* 7. DOCUMENTS & GOOGLE DRIVE ASSETS */}
+                              {(searchResults.documents?.length || 0) > 0 && (
+                                <div className="pt-2">
+                                  <div className="flex items-center gap-1.5 px-2 py-1 mb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-ink-4">
+                                    <FileText className="w-3.5 h-3.5 text-olive" />
+                                    <span>Documents &amp; Drive ({searchResults.documents?.length})</span>
+                                  </div>
+                                  <div className="space-y-1">
+                                    {searchResults.documents?.map((doc: any) => (
+                                      <div 
+                                        key={doc.id} 
+                                        className="p-2 hover:bg-stone/10 dark:hover:bg-stone/5 rounded-xl cursor-pointer transition-colors" 
+                                        onClick={() => { 
+                                          setShowSearchModal(false); 
+                                          setSearchQuery('');
+                                          router.push('/dashboard/admin/documents'); 
+                                        }}
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div className="text-xs font-semibold text-ink dark:text-off-white truncate">{doc.title}</div>
+                                          <span className="text-[9px] font-mono px-1.5 py-0.5 bg-stone/20 dark:bg-stone/10 text-ink-3 dark:text-slate-light rounded shrink-0">
+                                            {doc.source === 'google_drive' ? 'Google Drive' : doc.category}
+                                          </span>
+                                        </div>
+                                        {doc.subtitle && <div className="text-[10px] font-mono text-ink-4 truncate mt-0.5">{doc.subtitle}</div>}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           );
                         })()
                       )}
                     </div>
                   </div>
-                </>
+                </div>
               )}
             </div>
 
@@ -1490,8 +1570,9 @@ export function DashboardShell({
             </div>
           </div>
         </header>
+        )}
 
-        <main className="flex-1 p-8 overflow-auto">{children}</main>
+        <main className={`flex-1 ${isDeliveryPage ? 'overflow-hidden flex flex-col p-0' : 'p-8 overflow-auto'}`}>{children}</main>
 
         {/* Global Modals Mounted on Shell */}
         <IncomingCallModal />
@@ -1521,9 +1602,13 @@ export function DashboardShell({
         <KeyboardShortcutsModal
           isOpen={showShortcutsModal}
           onClose={() => setShowShortcutsModal(false)}
+          onOpenSearch={() => {
+            setShowShortcutsModal(false);
+            setShowSearchModal(true);
+          }}
           onOpenSettings={() => {
             setShowShortcutsModal(false);
-            setShowSettingsModal(true);
+            router.push(role === 'Staff' ? '/dashboard/staff/settings' : '/dashboard/admin/settings');
           }}
         />
 

@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Check, 
-  ChevronRight, 
-  Clock, 
-  Sparkles, 
-  FileText, 
+import {
+  X,
+  Check,
+  ChevronRight,
+  Clock,
+  Sparkles,
+  FileText,
   ExternalLink,
   ShieldCheck,
   User,
@@ -16,6 +16,15 @@ import {
   CheckCircle2,
   AlertCircle
 } from 'lucide-react';
+import { WelcomeBriefModal, WelcomeBriefSection } from './WelcomeBriefModal';
+import { CompleteProfileModal, CompleteProfileSection } from './CompleteProfileModal';
+import { PolicyReviewActionModal } from './PolicyReviewActionModal';
+import { PreviewDocumentModal } from './PreviewDocumentModal';
+import { AskForHelpModal } from './AskForHelpModal';
+import { ViewFullRecordModal, AuditEvent } from './ViewFullRecordModal';
+import { ReviewWeek1Modal } from './ReviewWeek1Modal';
+import { MarkReadyModal } from './MarkReadyModal';
+import { toast } from '@/lib/toast';
 
 export interface SubTask {
   id: string;
@@ -53,21 +62,21 @@ const DEFAULT_ONBOARDING_STEPS: OnboardingStepData[] = [
       {
         id: '1-1',
         title: "Read Valerie's welcome note",
-        subtitle: 'Founder context - 4 min',
+        subtitle: 'Founder context · 4 min',
         actionText: 'Open',
         completed: false,
       },
       {
         id: '1-2',
-        title: 'Read company values & operating principles',
-        subtitle: 'Founder context - 4 min',
+        title: 'Review PhoennixAI core values',
+        subtitle: 'How we show up · 3 values',
         actionText: 'Open',
         completed: false,
       },
       {
         id: '1-3',
-        title: 'How Kaizen OS works: the 30,000 ft view',
-        subtitle: 'Architecture overview - 6 min',
+        title: 'Acknowledge the operating principles',
+        subtitle: 'Your working agreement · 4 principles',
         actionText: 'Open',
         completed: false,
       }
@@ -157,8 +166,7 @@ const DEFAULT_ONBOARDING_STEPS: OnboardingStepData[] = [
     whyItMatters: 'Review the documents that protect the company and clarify how we work. Each acknowledgement is retained in your onboarding record.',
     auditStatus: 'Saved 18 Aug 2026 · 08:10',
     auditRecords: [
-      'SSO & developer credentials active',
-      'Security tooling provisioned and verified.'
+      'Connect GitHub Enterprise SSO reopened'
     ],
     subTasks: [
       {
@@ -288,6 +296,7 @@ const STORAGE_KEY = 'kaizen_staff_onboarding_state';
 interface StaffOnboardingModalProps {
   isOpen: boolean;
   initialStep?: number;
+  userName?: string;
   onClose: () => void;
   onStateChange?: (steps: OnboardingStepData[], activeStep: number) => void;
 }
@@ -295,13 +304,28 @@ interface StaffOnboardingModalProps {
 export function StaffOnboardingModal({
   isOpen,
   initialStep = 1,
+  userName = 'Lena',
   onClose,
   onStateChange
 }: StaffOnboardingModalProps) {
   const [stepsData, setStepsData] = useState<OnboardingStepData[]>(DEFAULT_ONBOARDING_STEPS);
   const [currentStep, setCurrentStep] = useState<number>(initialStep);
   const [activeActionTask, setActiveActionTask] = useState<{ step: number; task: SubTask } | null>(null);
+  const [isWelcomeBriefOpen, setIsWelcomeBriefOpen] = useState(false);
+  const [welcomeBriefSection, setWelcomeBriefSection] = useState<WelcomeBriefSection>('valerie');
+  const [isCompleteProfileOpen, setIsCompleteProfileOpen] = useState(false);
+  const [completeProfileSection, setCompleteProfileSection] = useState<CompleteProfileSection>('photo');
+  const [activePolicyTask, setActivePolicyTask] = useState<SubTask | null>(null);
+  const [isPreviewDocOpen, setIsPreviewDocOpen] = useState(false);
+  const [previewDocTitle, setPreviewDocTitle] = useState('');
   const [showGraduationConfetti, setShowGraduationConfetti] = useState(false);
+  const [isAskForHelpOpen, setIsAskForHelpOpen] = useState(false);
+  const [isViewFullRecordOpen, setIsViewFullRecordOpen] = useState(false);
+  const [customAuditEvents, setCustomAuditEvents] = useState<AuditEvent[]>([]);
+  const [isReviewWeek1Open, setIsReviewWeek1Open] = useState(false);
+  const [reviewWeek1ActionId, setReviewWeek1ActionId] = useState<string>('5-1');
+  const [isMarkReadyOpen, setIsMarkReadyOpen] = useState(false);
+  const [markReadyActionId, setMarkReadyActionId] = useState<string>('6-1');
 
   // Initialize from storage or default
   useEffect(() => {
@@ -310,7 +334,33 @@ export function StaffOnboardingModal({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length === 6) {
-          setStepsData(parsed);
+          // Keep Step 1 titles/subtitles up to date with the latest design while preserving completion state
+          const merged = parsed.map((stepItem: OnboardingStepData) => {
+            if (stepItem.step === 1) {
+              const defaultStep1 = DEFAULT_ONBOARDING_STEPS[0];
+              const updatedSubTasks = defaultStep1.subTasks.map((defTask) => {
+                const existing = stepItem.subTasks?.find((t) => t.id === defTask.id);
+                return {
+                  ...defTask,
+                  completed: existing?.completed || false,
+                  completedAt: existing?.completedAt,
+                };
+              });
+              return {
+                ...stepItem,
+                title: defaultStep1.title,
+                subTasks: updatedSubTasks,
+              };
+            }
+            if (stepItem.step === 4) {
+              return {
+                ...stepItem,
+                auditRecords: DEFAULT_ONBOARDING_STEPS[3].auditRecords,
+              };
+            }
+            return stepItem;
+          });
+          setStepsData(merged);
           return;
         }
       }
@@ -339,6 +389,26 @@ export function StaffOnboardingModal({
     }
   };
 
+  const handleSupportRequestSubmitted = (data: {
+    route: 'People/HR' | 'Manager & Work Buddy';
+    urgency: string;
+    preferredResponse: string;
+    message: string;
+  }) => {
+    const newEvent: AuditEvent = {
+      id: `supp-${Date.now()}`,
+      title: `Support requested · ${data.route}`,
+      subtitle: `Urgency: ${data.urgency.split(' - ')[0]} · Route: ${data.route}${data.message ? ` · "${data.message.slice(0, 40)}..."` : ''}`,
+      timestamp: 'Just now',
+      category: 'support',
+    };
+    setCustomAuditEvents((prev) => [newEvent, ...prev]);
+    toast.success(
+      'Support request sent',
+      `Your request has been routed to ${data.route}. Urgency: ${data.urgency.split(' - ')[0]}.`
+    );
+  };
+
   if (!isOpen) return null;
 
   const currentStepData = stepsData.find(s => s.step === currentStep) || stepsData[0];
@@ -348,8 +418,9 @@ export function StaffOnboardingModal({
 
   // Toggle single subtask
   const handleToggleSubTask = (taskId: string) => {
+    const targetStep = parseInt(taskId.split('-')[0], 10) || currentStep;
     const newSteps = stepsData.map(s => {
-      if (s.step !== currentStep) return s;
+      if (s.step !== targetStep) return s;
       const updatedTasks = s.subTasks.map(task => {
         if (task.id === taskId) {
           const nextCompleted = !task.completed;
@@ -372,6 +443,68 @@ export function StaffOnboardingModal({
     });
 
     saveState(newSteps);
+  };
+
+  // Acknowledge all 3 sub-tasks in Step 1 (Welcome Brief)
+  const handleAcknowledgeAllStep1 = () => {
+    const nowStr =
+      new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
+      ' - ' +
+      new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const newSteps = stepsData.map((s) => {
+      if (s.step !== 1) return s;
+      const allCompletedTasks = s.subTasks.map((t) => ({
+        ...t,
+        completed: true,
+        completedAt: t.completedAt || nowStr,
+      }));
+      return {
+        ...s,
+        subTasks: allCompletedTasks,
+        sidebarSubtitle: 'Complete',
+        auditStatus: `Saved ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      };
+    });
+
+    saveState(newSteps);
+  };
+
+  // Save all 4 sub-tasks in Step 2 (Complete Profile)
+  const handleSaveAllProfile = () => {
+    const nowStr =
+      new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
+      ' - ' +
+      new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const newSteps = stepsData.map((s) => {
+      if (s.step !== 2) return s;
+      const allCompletedTasks = s.subTasks.map((t) => ({
+        ...t,
+        completed: true,
+        completedAt: t.completedAt || nowStr,
+      }));
+      return {
+        ...s,
+        subTasks: allCompletedTasks,
+        sidebarSubtitle: 'Complete',
+        auditStatus: `Saved ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      };
+    });
+
+    saveState(newSteps);
+  };
+
+  // Confirm single policy review (Step 3)
+  const handleConfirmPolicyReview = (taskId: string) => {
+    handleToggleSubTask(taskId);
+    setActivePolicyTask(null);
+  };
+
+  // Open DocViewer modal
+  const handleOpenDocViewer = (task: SubTask) => {
+    setPreviewDocTitle(task.title);
+    setIsPreviewDocOpen(true);
   };
 
   // Mark all subtasks in current step as complete and proceed to next step
@@ -408,23 +541,23 @@ export function StaffOnboardingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-xs transition-opacity duration-300 animate-fadeIn overflow-y-auto">
-      
+
       {/* Modal Container */}
-      <div 
+      <div
         className="relative w-full max-w-[1180px] bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/70 dark:border-stone/20 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#1F2426] dark:text-off-white my-auto max-h-[95vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        
+
         {/* TOP HEADER */}
         <div className="px-6 sm:px-8 pt-6 pb-5 flex items-start justify-between bg-[#F7F6F1] dark:bg-[#15191B] z-10 shrink-0">
           <div>
             <div className="font-mono text-[11px] uppercase tracking-widest text-[#6B7477] dark:text-ink-4 mb-1">
               ONBOARDING RECORD &middot; STEP {currentStep} OF 6
             </div>
-            <h1 className="font-serif text-2xl sm:text-[26px] font-semibold text-[#1F2426] dark:text-off-white leading-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-[#1F2426] dark:text-off-white leading-tight">
               {currentStepData.title}
             </h1>
-            <p className="font-serif text-xs sm:text-[13px] text-[#6B7477] dark:text-ink-4 mt-0.5">
+            <p className="font-body italic text-xs sm:text-[13px] text-[#6B7477] dark:text-ink-4 mt-0.5">
               {currentStepData.headerSubtitle}
             </p>
           </div>
@@ -448,7 +581,7 @@ export function StaffOnboardingModal({
 
         {/* MAIN BODY (2-COLUMN) */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          
+
           {/* LEFT SIDEBAR: Step 1-6 List (lg:col-span-4) */}
           <div className="lg:col-span-4 space-y-2.5">
             {stepsData.map((stepItem) => {
@@ -473,11 +606,10 @@ export function StaffOnboardingModal({
                 );
               } else {
                 circleContent = (
-                  <div className={`w-6 h-6 rounded-full border flex items-center justify-center font-mono text-xs shrink-0 ${
-                    isCurrent 
-                      ? 'border-[#556970] text-[#556970] dark:border-stone-300 dark:text-white font-semibold' 
+                  <div className={`w-6 h-6 rounded-full border flex items-center justify-center font-mono text-xs shrink-0 ${isCurrent
+                      ? 'border-[#556970] text-[#556970] dark:border-stone-300 dark:text-white font-semibold'
                       : 'border-stone-400/60 dark:border-stone-600 text-[#6B7477] dark:text-ink-4'
-                  }`}>
+                    }`}>
                     {stepItem.step}
                   </div>
                 );
@@ -491,7 +623,7 @@ export function StaffOnboardingModal({
                 >
                   {circleContent}
                   <div className="min-w-0 flex-1">
-                    <div className={`font-serif text-[13.5px] sm:text-[14px] leading-tight truncate ${isCurrent ? 'font-semibold text-[#1F2426] dark:text-white' : 'font-medium'}`}>
+                    <div className={`font-display text-[16px] sm:text-[17px] tracking-wide leading-tight truncate ${isCurrent ? 'font-bold text-[#1F2426] dark:text-white' : 'font-medium'}`}>
                       {stepItem.title}
                     </div>
                     <div className="font-mono text-[10.5px] text-[#6B7477] dark:text-ink-4 mt-0.5">
@@ -505,16 +637,16 @@ export function StaffOnboardingModal({
 
           {/* RIGHT MAIN PANEL (lg:col-span-8) */}
           <div className="lg:col-span-8 space-y-4">
-            
+
             {/* WHY IT MATTERS HERO CARD */}
-            <div 
+            <div
               className="p-5 sm:p-6 rounded-xl relative overflow-hidden shadow-xs text-white flex flex-col justify-center min-h-[110px] border border-stone/20"
               style={{ background: 'linear-gradient(80.6deg, #556970 47.88%, #aba944)' }}
             >
-              <h2 className="font-serif text-xl sm:text-[22px] font-semibold text-white mb-1.5 leading-snug">
+              <h2 className="font-display text-2xl sm:text-[26px] font-bold tracking-wide text-white mb-1 leading-snug">
                 Why it matters
               </h2>
-              <p className="font-serif italic text-xs sm:text-[13px] text-[#E5E7E6] leading-relaxed max-w-2xl">
+              <p className="font-body italic text-xs sm:text-[13.5px] text-[#E5E7E6] leading-relaxed max-w-2xl">
                 {currentStepData.whyItMatters}
               </p>
             </div>
@@ -527,37 +659,34 @@ export function StaffOnboardingModal({
                 return (
                   <div
                     key={task.id}
-                    className={`rounded-xl border px-4 py-3.5 transition-all flex items-center justify-between gap-3.5 shadow-2xs ${
-                      isChecked
+                    className={`rounded-xl border px-4 py-3.5 transition-all flex items-center justify-between gap-3.5 shadow-2xs ${isChecked
                         ? 'bg-[#F2F1E4] dark:bg-[#202724] border-[#ABA944]/40 dark:border-[#ABA944]/30'
                         : 'bg-white dark:bg-[#1A1F22] border-stone/40 dark:border-stone/20 hover:border-stone/60'
-                    }`}
+                      }`}
                   >
                     {/* Checkbox & Title */}
-                    <div 
+                    <div
                       onClick={() => handleToggleSubTask(task.id)}
                       className="flex items-center gap-3.5 min-w-0 flex-1 cursor-pointer select-none"
                     >
                       {/* Square Checkbox matching step-1 vs finished step-1 */}
-                      <div className={`w-5 h-5 rounded-[4px] flex items-center justify-center shrink-0 transition-colors ${
-                        isChecked 
-                          ? 'bg-[#49575B] dark:bg-[#47B881] text-white shadow-2xs' 
+                      <div className={`w-5 h-5 rounded-[4px] flex items-center justify-center shrink-0 transition-colors ${isChecked
+                          ? 'bg-[#49575B] dark:bg-[#47B881] text-white shadow-2xs'
                           : 'border border-stone-400 dark:border-stone-600 bg-white dark:bg-[#232B2E] hover:border-stone-500'
-                      }`}>
+                        }`}>
                         {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <div className={`font-serif text-[14px] leading-tight truncate ${
-                          isChecked 
-                            ? 'line-through text-[#1F2426]/70 dark:text-off-white/70 font-normal' 
-                            : 'font-medium text-[#1F2426] dark:text-off-white'
-                        }`}>
+                        <div className={`font-display text-[16px] sm:text-[17px] tracking-wide leading-tight truncate ${isChecked
+                            ? 'line-through text-[#1F2426]/70 dark:text-off-white/70 font-normal'
+                            : 'font-semibold text-[#1F2426] dark:text-off-white'
+                          }`}>
                           {task.title}
                         </div>
-                        <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 truncate">
-                          {isChecked && task.completedAt 
-                            ? `${task.subtitle} - Saved ${task.completedAt}` 
+                        <div className="font-body text-xs text-[#6B7477] dark:text-ink-4 mt-0.5 truncate">
+                          {isChecked && task.completedAt
+                            ? `${task.subtitle} - Saved ${task.completedAt}`
                             : task.subtitle
                           }
                         </div>
@@ -566,8 +695,33 @@ export function StaffOnboardingModal({
 
                     {/* Action Button (Open / Edit / Review / Verify) */}
                     <button
-                      onClick={() => setActiveActionTask({ step: currentStep, task })}
-                      className="px-3 sm:px-3.5 py-1 rounded-[6px] border border-stone/50 dark:border-stone/30 text-xs font-mono text-[#1F2426] dark:text-off-white hover:bg-stone/20 dark:hover:bg-stone/10 transition-colors shadow-2xs shrink-0 cursor-pointer font-medium"
+                      onClick={() => {
+                        if (currentStep === 1) {
+                          let targetSec: WelcomeBriefSection = 'valerie';
+                          if (task.id === '1-2') targetSec = 'values';
+                          if (task.id === '1-3') targetSec = 'principles';
+                          setWelcomeBriefSection(targetSec);
+                          setIsWelcomeBriefOpen(true);
+                        } else if (currentStep === 2) {
+                          let targetSec: CompleteProfileSection = 'photo';
+                          if (task.id === '2-2') targetSec = 'bio';
+                          if (task.id === '2-3') targetSec = 'hours';
+                          if (task.id === '2-4') targetSec = 'handle';
+                          setCompleteProfileSection(targetSec);
+                          setIsCompleteProfileOpen(true);
+                        } else if (currentStep === 3) {
+                          setActivePolicyTask(task);
+                        } else if (currentStep === 5) {
+                          setReviewWeek1ActionId(task.id);
+                          setIsReviewWeek1Open(true);
+                        } else if (currentStep === 6) {
+                          setMarkReadyActionId(task.id);
+                          setIsMarkReadyOpen(true);
+                        } else {
+                          setActiveActionTask({ step: currentStep, task });
+                        }
+                      }}
+                      className="px-3 sm:px-3.5 py-1 rounded-[6px] border border-stone/50 dark:border-stone/30 text-xs font-body text-[#1F2426] dark:text-off-white hover:bg-stone/20 dark:hover:bg-stone/10 transition-colors shadow-2xs shrink-0 cursor-pointer font-medium"
                     >
                       {task.actionText}
                     </button>
@@ -576,20 +730,49 @@ export function StaffOnboardingModal({
               })}
             </div>
 
+            {/* STEP 4 BELOW: BLOCKED AND NEED SUPPORT? */}
+            {currentStep === 4 && (
+              <div className="pt-2 pb-1">
+                <h3 className="font-display text-2xl font-bold tracking-wide text-[#1F2426] dark:text-off-white">
+                  Blocked and need support?
+                </h3>
+                <p className="font-body italic text-[13.5px] text-[#6B7477] dark:text-ink-4 mt-1 mb-3.5 leading-relaxed">
+                  Ask for help without opening a generic chat. Kaizen OS will attach the exact tool, provisioning state, and onboarding record ID to the routed request.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsAskForHelpOpen(true)}
+                  className="bg-[#556970] hover:bg-[#46575D] text-white px-5 py-2 rounded-lg font-body text-sm font-medium transition-colors shadow-2xs cursor-pointer inline-flex items-center"
+                >
+                  Ask for help
+                </button>
+              </div>
+            )}
+
             {/* EVIDENCE & AUDIT TRAIL CARD */}
             <div className="bg-white dark:bg-[#1A1F22] rounded-xl p-5 border border-stone/40 dark:border-stone/20 shadow-2xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-3 border-b border-stone/20 dark:border-stone/10">
+              <div className="flex items-center justify-between gap-1 pb-3 border-b border-stone/20 dark:border-stone/10">
                 <span className="font-mono text-[11px] uppercase tracking-widest text-[#1F2426] dark:text-off-white font-medium">
                   EVIDENCE & AUDIT TRAIL
                 </span>
-                <span className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4">
-                  {currentStepData.auditStatus || 'Saved 18 Aug 2026 · 08:10'}
-                </span>
+                {currentStep === 4 ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsViewFullRecordOpen(true)}
+                    className="px-2.5 py-1 rounded-[6px] border border-stone-300 dark:border-stone-700 text-[11px] font-mono text-[#556970] dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer shadow-2xs"
+                  >
+                    View full record
+                  </button>
+                ) : (
+                  <span className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4">
+                    {currentStepData.auditStatus || 'Saved 18 Aug 2026 · 08:10'}
+                  </span>
+                )}
               </div>
 
               <div className="pt-3 space-y-2.5">
                 {currentStepData.auditRecords.map((rec, idx) => (
-                  <div key={idx} className="flex items-start gap-2.5 text-xs sm:text-[13px] font-serif text-[#1F2426] dark:text-off-white">
+                  <div key={idx} className="flex items-start gap-2.5 text-xs sm:text-[13px] font-body text-[#1F2426] dark:text-off-white">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#ABA944] mt-1.5 shrink-0" />
                     <span className="leading-relaxed">{rec}</span>
                   </div>
@@ -609,20 +792,20 @@ export function StaffOnboardingModal({
           <div className="flex items-center gap-3 w-full sm:w-auto order-1 sm:order-2 justify-end">
             <button
               onClick={onClose}
-              className="flex-1 sm:flex-none border border-[#556970]/80 dark:border-stone/30 text-[#1F2426] dark:text-off-white hover:bg-stone/20 dark:hover:bg-stone/10 px-5 sm:px-6 py-2.5 rounded-lg font-serif text-sm font-medium transition-colors cursor-pointer text-center"
+              className="flex-1 sm:flex-none border border-[#556970]/80 dark:border-stone/30 text-[#1F2426] dark:text-off-white hover:bg-stone/20 dark:hover:bg-stone/10 px-5 sm:px-6 py-2.5 rounded-lg font-body text-sm font-medium transition-colors cursor-pointer text-center"
             >
               Back to Home
             </button>
 
             <button
               onClick={handleMarkStepComplete}
-              className="flex-1 sm:flex-none bg-[#556970] hover:bg-[#46575D] text-white px-5 sm:px-6 py-2.5 rounded-lg font-serif text-sm font-medium transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-2"
+              className="flex-1 sm:flex-none bg-[#556970] hover:bg-[#46575D] text-white px-5 sm:px-6 py-2.5 rounded-lg font-body text-sm font-medium transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-2"
             >
-              {isStepComplete && currentStep === 6 
-                ? 'Complete onboarding' 
-                : isStepComplete 
-                ? 'Next step' 
-                : 'Mark step complete'
+              {isStepComplete && currentStep === 6
+                ? 'Complete onboarding'
+                : isStepComplete
+                  ? 'Next step'
+                  : 'Mark step complete'
               }
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -634,7 +817,7 @@ export function StaffOnboardingModal({
       {/* SUB-TASK INTERACTIVE ACTION MODAL / DRAWER */}
       {activeActionTask && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn">
-          <div 
+          <div
             className="w-full max-w-lg bg-white dark:bg-[#1A1F22] rounded-2xl border border-stone/60 dark:border-stone/30 shadow-2xl p-6 text-[#1F2426] dark:text-off-white"
             onClick={(e) => e.stopPropagation()}
           >
@@ -652,21 +835,21 @@ export function StaffOnboardingModal({
               </button>
             </div>
 
-            <h3 className="font-serif text-lg font-semibold mb-1">
+            <h3 className="font-display text-xl sm:text-2xl font-bold tracking-wide mb-1">
               {activeActionTask.task.title}
             </h3>
-            <p className="font-mono text-xs text-[#6B7477] dark:text-ink-4 mb-4">
+            <p className="font-body text-xs text-[#6B7477] dark:text-ink-4 mb-4">
               {activeActionTask.task.subtitle}
             </p>
 
             {/* Contextual Action Content */}
-            <div className="bg-[#F7F6F1] dark:bg-[#15191B] p-4 rounded-xl border border-stone/30 dark:border-stone/10 text-xs sm:text-[13px] leading-relaxed mb-6 font-serif">
+            <div className="bg-[#F7F6F1] dark:bg-[#15191B] p-4 rounded-xl border border-stone/30 dark:border-stone/10 text-xs sm:text-[13px] leading-relaxed mb-6 font-body">
               {activeActionTask.task.actionText === 'Open' && (
                 <div className="space-y-2">
-                  <p className="font-medium text-[#1F2426] dark:text-white">
+                  <p className="font-semibold text-[#1F2426] dark:text-white font-display text-sm tracking-wide">
                     Document Context:
                   </p>
-                  <p className="text-[#6B7477] dark:text-ink-4">
+                  <p className="text-[#6B7477] dark:text-ink-4 font-body">
                     Welcome to the core Kaizen OS team repository and handbook. Please read through and confirm you understand the team operational rhythms and architectural commitments.
                   </p>
                 </div>
@@ -674,7 +857,7 @@ export function StaffOnboardingModal({
 
               {activeActionTask.task.actionText === 'Edit' && (
                 <div className="space-y-3">
-                  <p className="font-medium text-[#1F2426] dark:text-white">
+                  <p className="font-semibold text-[#1F2426] dark:text-white font-display text-sm tracking-wide">
                     Profile Configuration:
                   </p>
                   <div className="space-y-2 font-mono text-xs">
@@ -688,10 +871,10 @@ export function StaffOnboardingModal({
 
               {activeActionTask.task.actionText === 'Review' && (
                 <div className="space-y-2">
-                  <p className="font-medium text-[#1F2426] dark:text-white">
+                  <p className="font-semibold text-[#1F2426] dark:text-white font-display text-sm tracking-wide">
                     Policy Acknowledgment:
                   </p>
-                  <p className="text-[#6B7477] dark:text-ink-4">
+                  <p className="text-[#6B7477] dark:text-ink-4 font-body">
                     By confirming this step, you acknowledge that you have reviewed the required policy documents and agree to uphold company data security and confidentiality standards.
                   </p>
                 </div>
@@ -699,10 +882,10 @@ export function StaffOnboardingModal({
 
               {activeActionTask.task.actionText === 'Verify' && (
                 <div className="space-y-2">
-                  <p className="font-medium text-[#1F2426] dark:text-white">
+                  <p className="font-semibold text-[#1F2426] dark:text-white font-display text-sm tracking-wide">
                     Integration &amp; SSO Verification:
                   </p>
-                  <p className="text-[#6B7477] dark:text-ink-4">
+                  <p className="text-[#6B7477] dark:text-ink-4 font-body">
                     Checking identity federation tokens and organization directory bindings...
                   </p>
                   <div className="flex items-center gap-2 text-xs font-mono text-[#47B881] pt-1">
@@ -716,7 +899,7 @@ export function StaffOnboardingModal({
             <div className="flex items-center justify-end gap-3">
               <button
                 onClick={() => setActiveActionTask(null)}
-                className="px-4 py-2 rounded-lg border border-stone/40 text-xs font-mono hover:bg-stone/10 font-medium"
+                className="px-4 py-2 rounded-lg border border-stone/40 text-xs font-body hover:bg-stone/10 font-medium"
               >
                 Close
               </button>
@@ -727,7 +910,7 @@ export function StaffOnboardingModal({
                   }
                   setActiveActionTask(null);
                 }}
-                className="px-4 py-2 rounded-lg bg-[#556970] text-white text-xs font-mono font-medium hover:bg-[#46575D] shadow-xs flex items-center gap-1.5"
+                className="px-4 py-2 rounded-lg bg-[#556970] text-white text-xs font-body font-medium hover:bg-[#46575D] shadow-xs flex items-center gap-1.5"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>{activeActionTask.task.completed ? 'Acknowledge' : 'Mark as Done'}</span>
@@ -739,11 +922,103 @@ export function StaffOnboardingModal({
 
       {/* CELEBRATION TOAST WHEN ONBOARDING IS FULLY READY */}
       {showGraduationConfetti && (
-        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-70 bg-[#47B881] text-white px-6 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 animate-slide-up font-serif">
+        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-70 bg-[#47B881] text-white px-6 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 animate-slide-up font-body">
           <Sparkles className="w-5 h-5" />
           <span className="font-medium text-sm">🎉 Congratulations! You have completed your Kaizen OS onboarding.</span>
         </div>
       )}
+
+      {/* STEP 1 WELCOME BRIEF MODAL */}
+      <WelcomeBriefModal
+        isOpen={isWelcomeBriefOpen}
+        initialSection={welcomeBriefSection}
+        onClose={() => setIsWelcomeBriefOpen(false)}
+        subTasks={stepsData.find((s) => s.step === 1)?.subTasks || []}
+        onToggleSubTask={(taskId) => {
+          handleToggleSubTask(taskId);
+        }}
+        onAcknowledgeAll={handleAcknowledgeAllStep1}
+        userName={userName}
+      />
+
+      {/* STEP 2 COMPLETE PROFILE MODAL */}
+      <CompleteProfileModal
+        isOpen={isCompleteProfileOpen}
+        initialSection={completeProfileSection}
+        onClose={() => setIsCompleteProfileOpen(false)}
+        subTasks={stepsData.find((s) => s.step === 2)?.subTasks || []}
+        onToggleSubTask={(taskId) => {
+          handleToggleSubTask(taskId);
+        }}
+        onSaveAll={handleSaveAllProfile}
+        userName={userName}
+      />
+
+      {/* STEP 3 POLICY REVIEW ACTION MODAL */}
+      <PolicyReviewActionModal
+        isOpen={!!activePolicyTask}
+        task={activePolicyTask}
+        onClose={() => setActivePolicyTask(null)}
+        onConfirm={handleConfirmPolicyReview}
+        onOpenDocViewer={handleOpenDocViewer}
+      />
+
+      {/* DOCUMENT PREVIEW MODAL */}
+      <PreviewDocumentModal
+        isOpen={isPreviewDocOpen}
+        onClose={() => setIsPreviewDocOpen(false)}
+        onRequestChanges={() => setIsPreviewDocOpen(false)}
+        onApprove={() => {
+          if (activePolicyTask) {
+            handleConfirmPolicyReview(activePolicyTask.id);
+          }
+          setIsPreviewDocOpen(false);
+        }}
+      />
+
+      {/* STEP 4 ASK FOR HELP SLIDE-OVER */}
+      <AskForHelpModal
+        isOpen={isAskForHelpOpen}
+        onClose={() => setIsAskForHelpOpen(false)}
+        contextStepTitle="Connect GitHub Enterprise SSO"
+        onSubmitHelpRequest={handleSupportRequestSubmitted}
+      />
+
+      {/* VIEW FULL RECORD MODAL */}
+      <ViewFullRecordModal
+        isOpen={isViewFullRecordOpen}
+        onClose={() => setIsViewFullRecordOpen(false)}
+        recordOwnerName={userName || 'Lena Okafor'}
+        recordCode="ONB-LO-001"
+        recordId="686"
+        completedCount={completedSubTasksCount}
+        totalCount={totalSubTasksCount}
+        customEvents={customAuditEvents}
+      />
+
+      {/* STEP 5 REVIEW YOUR WEEK 1 MODAL */}
+      <ReviewWeek1Modal
+        isOpen={isReviewWeek1Open}
+        initialActionId={reviewWeek1ActionId}
+        onClose={() => setIsReviewWeek1Open(false)}
+        subTasks={stepsData.find((s) => s.step === 5)?.subTasks || []}
+        onToggleSubTask={(taskId) => {
+          handleToggleSubTask(taskId);
+        }}
+        userName={userName}
+      />
+
+      {/* STEP 6 MARK YOURSELF READY MODAL */}
+      <MarkReadyModal
+        isOpen={isMarkReadyOpen}
+        initialActionId={markReadyActionId}
+        onClose={() => setIsMarkReadyOpen(false)}
+        subTasks={stepsData.find((s) => s.step === 6)?.subTasks || []}
+        onToggleSubTask={(taskId) => {
+          handleToggleSubTask(taskId);
+        }}
+        userName={userName}
+      />
 
     </div>
   );

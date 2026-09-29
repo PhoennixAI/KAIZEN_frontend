@@ -1,19 +1,26 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   FileText, 
   Check, 
   X, 
   ChevronDown,
   Download,
-  FolderOpen
+  FolderOpen,
+  ExternalLink,
+  Plus,
+  FilePlus,
+  Upload
 } from 'lucide-react';
+import api from '@/lib/api';
 import { useAuthUser } from './useAuthUser';
 import { DashboardShell, LoadingScreen } from './DashboardShell';
 import { ApprovalScreenModal } from './ApprovalScreenModal';
 import { PreviewDocumentModal } from './PreviewDocumentModal';
 import { RequestChangeModal } from './RequestChangeModal';
+import { GoogleDrivePickerModal } from './GoogleDrivePickerModal';
+import { InternalReviewPage } from './InternalReviewPage';
 import { toast } from '@/lib/toast';
 
 interface ActionQueueItem {
@@ -26,6 +33,9 @@ interface ActionQueueItem {
   pages?: number;
   previewContent?: string;
   date: string;
+  source?: string;
+  file_url?: string;
+  external_id?: string;
 }
 
 const INITIAL_ACTION_QUEUE: ActionQueueItem[] = [
@@ -71,11 +81,64 @@ export function AdminDocumentsDashboard() {
   const [selectedDoc, setSelectedDoc] = useState<ActionQueueItem | null>(null);
   const [activePathwayModal, setActivePathwayModal] = useState<'review' | 'esign' | 'tracker' | null>(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [showDrivePickerModal, setShowDrivePickerModal] = useState(false);
+
+  // Internal Review Page
+  const [showReviewPage, setShowReviewPage] = useState(false);
+  const [reviewFile, setReviewFile] = useState<File | null>(null);
+  const [reviewExistingDocId, setReviewExistingDocId] = useState<string | undefined>(undefined);
+  const [reviewIsGoogleDrive, setReviewIsGoogleDrive] = useState(false);
+  const [reviewDocTitle, setReviewDocTitle] = useState<string | undefined>(undefined);
+  const [reviewDocAuthor, setReviewDocAuthor] = useState<string | undefined>(undefined);
+  const [reviewInitialTab, setReviewInitialTab] = useState<'review' | 'esign' | 'tracker'>('review');
+  const [showNewDocMenu, setShowNewDocMenu] = useState(false);
+  const newDocMenuRef = useRef<HTMLDivElement>(null);
+  const newDocInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (newDocMenuRef.current && !newDocMenuRef.current.contains(e.target as Node)) {
+        setShowNewDocMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Approval modals
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [showRequestChangeModal, setShowRequestChangeModal] = useState(false);
+
+  // Load documents from backend
+  const fetchDocuments = async () => {
+    try {
+      const res = await api.get('/documents');
+      if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+        const formatted: ActionQueueItem[] = res.data.data.map((d: any) => ({
+          id: d.id,
+          title: d.title,
+          subtitle: d.subtitle || `${d.source === 'google_drive' ? 'Google Drive' : 'Universal'} · ${d.category}`,
+          category: d.category || 'General',
+          badge: d.badge || 'Review Due',
+          author: d.author || 'Team Member',
+          pages: d.pages || 1,
+          date: d.created_at ? new Date(d.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent',
+          previewContent: d.preview_content || d.subtitle,
+          source: d.source,
+          file_url: d.file_url,
+          external_id: d.external_id
+        }));
+        setActionQueue(formatted);
+      }
+    } catch (err) {
+      console.error('Failed to fetch documents from backend', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchDocuments();
+  }, []);
 
   if (!user) return <LoadingScreen />;
 
@@ -84,14 +147,33 @@ export function AdminDocumentsDashboard() {
     : actionQueue.filter(item => item.badge === filter);
 
   const handleDocClick = (item: ActionQueueItem) => {
-    if (item.id === 'doc-1') {
-      setShowApprovalModal(true);
-    } else {
-      setSelectedDoc(item);
-    }
+    // Open Internal Review page with existing doc id
+    setReviewFile(null);
+    setReviewExistingDocId(item.id);
+    setReviewIsGoogleDrive(item.source === 'google_drive');
+    setReviewDocTitle(item.title);
+    setReviewDocAuthor(item.author);
+    setShowReviewPage(true);
   };
 
-  const handleApproveDoc = (docId: string) => {
+  const handleNewDocumentPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setReviewFile(f);
+    setReviewExistingDocId(undefined);
+    setReviewIsGoogleDrive(false);
+    setReviewDocTitle(f.name.replace(/\.[^.]+$/, ''));
+    setReviewDocAuthor(undefined);
+    setShowReviewPage(true);
+    e.target.value = '';
+  };
+
+  const handleApproveDoc = async (docId: string) => {
+    try {
+      await api.put(`/documents/${docId}`, { badge: 'Completed' }).catch(() => null);
+    } catch (e) {
+      // ignore
+    }
     setActionQueue(prev => prev.map(item => item.id === docId ? { ...item, badge: 'Completed' } : item));
     setSelectedDoc(null);
     setShowApprovalModal(false);
@@ -101,6 +183,16 @@ export function AdminDocumentsDashboard() {
 
   return (
     <>
+      {/* Hidden file input for New Document */}
+      <input
+        ref={newDocInputRef}
+        type="file"
+        accept=".pdf,.doc,.docx"
+        className="hidden"
+        onChange={handleNewDocumentPicked}
+        aria-label="Pick a new document to review"
+      />
+
       <div className="max-w-7xl mx-auto pb-16 pt-2 space-y-6">
         
         {/* TOP HEADER */}
@@ -117,8 +209,86 @@ export function AdminDocumentsDashboard() {
             </p>
           </div>
 
-          <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 shrink-0 sm:pt-1">
-            All document work &middot; review, sign, and track
+          {/* New Document Split Button */}
+          <div className="flex items-center gap-3 shrink-0 sm:pt-1">
+            <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 hidden sm:block">
+              All document work &middot; review, sign, and track
+            </div>
+            
+            <div className="relative" ref={newDocMenuRef}>
+              <div className="inline-flex rounded-xl shadow-sm bg-[#3E4F55] hover:bg-[#2E3F45] transition-colors overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReviewInitialTab('review');
+                    newDocInputRef.current?.click();
+                  }}
+                  className="flex items-center gap-2 px-4 py-2.5 text-white font-mono text-xs font-semibold whitespace-nowrap border-r border-white/20 hover:bg-black/10 transition-colors"
+                  title="Upload a new document to review"
+                >
+                  <FilePlus className="w-4 h-4" />
+                  <span>New Document</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewDocMenu(prev => !prev)}
+                  className="px-2.5 py-2.5 text-white hover:bg-black/10 transition-colors flex items-center justify-center"
+                  title="Document options"
+                  aria-label="Open document creation options"
+                  aria-expanded={showNewDocMenu}
+                >
+                  <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showNewDocMenu ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+
+              {/* Split button dropdown */}
+              {showNewDocMenu && (
+                <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-white dark:bg-[#1A1F22] border border-stone-200 dark:border-stone-700 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewDocMenu(false);
+                      setReviewInitialTab('review');
+                      newDocInputRef.current?.click();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 dark:hover:bg-stone-800/80 transition-colors flex items-center gap-3 group"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 group-hover:bg-[#3E4F55] group-hover:text-white transition-colors shrink-0">
+                      <Upload className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="font-mono text-xs font-semibold text-[#1F2426] dark:text-white">
+                        Upload from device
+                      </div>
+                      <div className="font-mono text-[10px] text-stone-400">
+                        Select PDF, Word, or local document
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewDocMenu(false);
+                      setShowDrivePickerModal(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 dark:hover:bg-stone-800/80 transition-colors flex items-center gap-3 group border-t border-stone-100 dark:border-stone-800"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-600 group-hover:text-white transition-colors shrink-0">
+                      <FolderOpen className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="font-mono text-xs font-semibold text-[#1F2426] dark:text-white">
+                        Import from Google Drive
+                      </div>
+                      <div className="font-mono text-[10px] text-stone-400">
+                        Pick or link files from connected Drive
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -174,12 +344,12 @@ export function AdminDocumentsDashboard() {
               START A PATHWAY
             </h2>
             <p className="font-body text-xs sm:text-[13px] text-[#6B7477] dark:text-ink-4 mt-1">
-              Both pathways begin with an explicit source choice and document preview. No request is sent at this stage.
+              Select a pathway to review, sign, or track documents. Preview and manage documents within Kaizen OS.
             </p>
           </div>
 
           <div className="space-y-3 pt-1">
-            
+
             {/* Pathway 1: Review & Collaborate */}
             <div
               onClick={() => setActivePathwayModal('review')}
@@ -245,69 +415,87 @@ export function AdminDocumentsDashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
               <div>
                 <h2 className="font-mono text-xs uppercase tracking-widest text-[#1F2426] dark:text-off-white font-bold">
-                  ACTION QUEUE
+                  ACTION QUEUE / RECENT DOCUMENTS
                 </h2>
                 <p className="font-body text-xs sm:text-[13px] text-[#6B7477] dark:text-ink-4 mt-1">
-                  Current work that needs a decision or a follow-up.
+                  Active documents, imported Google Drive assets, and files awaiting signature.
                 </p>
               </div>
 
-              {/* Filter Selector */}
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs text-[#6B7477] dark:text-ink-4">Filter:</span>
-                <div className="relative">
-                  <select
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value as any)}
-                    aria-label="Filter documents by status"
-                    className="appearance-none bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 rounded-lg px-3 py-1.5 pr-8 font-mono text-xs text-[#1F2426] dark:text-off-white outline-none focus:border-stone/80 cursor-pointer shadow-2xs"
-                  >
-                    <option value="All">All</option>
-                    <option value="Review Due">Review Due</option>
-                    <option value="Follow Up">Follow Up</option>
-                    <option value="Commented">Commented</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#6B7477] dark:text-ink-4 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              {/* Action buttons & Filter */}
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-[#6B7477] dark:text-ink-4">Filter:</span>
+                  <div className="relative">
+                    <select
+                      value={filter}
+                      onChange={(e) => setFilter(e.target.value as any)}
+                      aria-label="Filter documents by status"
+                      className="appearance-none bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 rounded-lg px-3 py-1.5 pr-8 font-mono text-xs text-[#1F2426] dark:text-off-white outline-none focus:border-stone/80 cursor-pointer shadow-2xs"
+                    >
+                      <option value="All">All</option>
+                      <option value="Review Due">Review Due</option>
+                      <option value="Follow Up">Follow Up</option>
+                      <option value="Commented">Commented</option>
+                      <option value="Completed">Completed</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#6B7477] dark:text-ink-4 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
               </div>
             </div>
 
             <div className="space-y-3">
-              {filteredQueue.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => handleDocClick(item)}
-                  className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center justify-between gap-4 cursor-pointer group shadow-2xs"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div className="w-8 h-8 rounded-lg bg-[#EFEFE8] dark:bg-[#2A3135] text-[#47B881] font-mono text-[11px] font-bold flex items-center justify-center shrink-0 border border-stone/30 dark:border-stone/10">
-                      PDF
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors truncate">
-                        {item.title}
-                      </div>
-                      <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 truncate">
-                        {item.subtitle}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0">
-                    <span className={`px-3 py-1 rounded-[6px] text-xs font-mono font-medium ${
-                      item.badge === 'Review Due' 
-                        ? 'bg-[#E6E5D3] dark:bg-[#343A2C] text-[#7A7838] dark:text-[#C5C46E]' 
-                        : item.badge === 'Follow Up' 
-                        ? 'bg-[#E6E5D3] dark:bg-[#343A2C] text-[#7A7838] dark:text-[#C5C46E]' 
-                        : item.badge === 'Commented'
-                        ? 'bg-[#E6E5D3] dark:bg-[#343A2C] text-[#7A7838] dark:text-[#C5C46E]'
-                        : 'bg-[#E8F5E9] dark:bg-[#1B3322] text-[#47B881]'
-                    }`}>
-                      {item.badge}
-                    </span>
-                  </div>
+              {filteredQueue.length === 0 ? (
+                <div className="py-8 text-center text-ink-4 font-mono text-xs">
+                  No documents found for this filter.
                 </div>
-              ))}
+              ) : (
+                filteredQueue.map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => handleDocClick(item)}
+                    className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center justify-between gap-4 cursor-pointer group shadow-2xs"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div className={`w-8 h-8 rounded-lg font-mono text-[11px] font-bold flex items-center justify-center shrink-0 border ${
+                        item.source === 'google_drive' 
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' 
+                          : 'bg-[#EFEFE8] dark:bg-[#2A3135] text-[#47B881] border-stone/30 dark:border-stone/10'
+                      }`}>
+                        {item.source === 'google_drive' ? 'GD' : 'PDF'}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors truncate flex items-center gap-2">
+                          <span>{item.title}</span>
+                          {item.source === 'google_drive' && (
+                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono">
+                              Drive
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 truncate">
+                          {item.subtitle} &middot; {item.date}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 flex items-center gap-2">
+                      <span className={`px-3 py-1 rounded-[6px] text-xs font-mono font-medium ${
+                        item.badge === 'Review Due' 
+                          ? 'bg-[#E6E5D3] dark:bg-[#343A2C] text-[#7A7838] dark:text-[#C5C46E]' 
+                          : item.badge === 'Follow Up' 
+                          ? 'bg-[#E6E5D3] dark:bg-[#343A2C] text-[#7A7838] dark:text-[#C5C46E]' 
+                          : item.badge === 'Commented'
+                          ? 'bg-[#E6E5D3] dark:bg-[#343A2C] text-[#7A7838] dark:text-[#C5C46E]'
+                          : 'bg-[#E8F5E9] dark:bg-[#1B3322] text-[#47B881]'
+                      }`}>
+                        {item.badge}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
@@ -378,7 +566,19 @@ export function AdminDocumentsDashboard() {
                 </p>
                 <div className="mt-4 pt-3 border-t border-stone/20 dark:border-stone/10 flex items-center justify-between font-mono text-[11px] text-[#6B7477] dark:text-ink-4">
                   <span>Author: {selectedDoc.author}</span>
-                  <span className="text-[#47B881] font-semibold">Security Verified · SHA-256 Valid</span>
+                  {selectedDoc.file_url ? (
+                    <a
+                      href={selectedDoc.file_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 font-semibold"
+                    >
+                      <span>Open in Google Drive</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  ) : (
+                    <span className="text-[#47B881] font-semibold">Security Verified · SHA-256 Valid</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -456,8 +656,15 @@ export function AdminDocumentsDashboard() {
               </button>
               <button
                 onClick={() => {
-                  toast.success('Pathway Initialized', 'DocViewer pathway workspace ready.');
+                  const targetTab = activePathwayModal || 'review';
                   setActivePathwayModal(null);
+                  setReviewFile(null);
+                  setReviewExistingDocId(undefined);
+                  setReviewIsGoogleDrive(false);
+                  setReviewDocTitle(undefined);
+                  setReviewDocAuthor(undefined);
+                  setReviewInitialTab(targetTab);
+                  setShowReviewPage(true);
                 }}
                 className="px-4 py-2 rounded-lg bg-[#556970] text-white text-xs font-mono font-medium hover:bg-[#46575D] shadow-xs"
               >
@@ -561,6 +768,39 @@ export function AdminDocumentsDashboard() {
           toast.success('Feedback Sent', 'Change request sent to Precious Onwukwe.');
           setShowRequestChangeModal(false);
         }}
+      />
+
+      {/* Google Drive Picker & Link Modal */}
+      <GoogleDrivePickerModal
+        isOpen={showDrivePickerModal}
+        onClose={() => setShowDrivePickerModal(false)}
+        onDocumentImported={(newDoc) => {
+          fetchDocuments();
+          if (newDoc?.id) {
+            setReviewFile(null);
+            setReviewExistingDocId(newDoc.id);
+            setReviewIsGoogleDrive(true);
+            setReviewDocTitle(newDoc.title);
+            setShowReviewPage(true);
+          }
+        }}
+      />
+
+      {/* Internal Review Page */}
+      <InternalReviewPage
+        isOpen={showReviewPage}
+        onClose={() => {
+          setShowReviewPage(false);
+          setReviewFile(null);
+          setReviewExistingDocId(undefined);
+          fetchDocuments();
+        }}
+        file={reviewFile}
+        existingDocId={reviewExistingDocId}
+        isGoogleDrive={reviewIsGoogleDrive}
+        documentTitle={reviewDocTitle}
+        documentAuthor={reviewDocAuthor}
+        initialTab={reviewInitialTab}
       />
 
     </>

@@ -71,6 +71,10 @@ api.interceptors.response.use(
         const { data } = await api.post('/auth/refresh');
         const newToken = data.data.accessToken;
         localStorage.setItem('kaizen_access_token', newToken);
+        if (typeof document !== 'undefined') {
+          const maxAge = 60 * 60 * 24 * 7; // 7 days
+          document.cookie = `kaizen_access_token=${newToken}; path=/; max-age=${maxAge}; SameSite=Lax`;
+        }
         processQueue(null, newToken);
 
         if (originalRequest.headers) {

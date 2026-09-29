@@ -74,7 +74,7 @@ export function PreviewDocumentModal({
       
       {/* Top Navigation Bar */}
       <div className="bg-white dark:bg-[#1A1F22] border-b border-stone/40 dark:border-stone/20 px-6 py-3.5 flex items-center justify-between gap-4 shrink-0 shadow-2xs">
-        <div className="font-serif text-base font-medium text-ink dark:text-off-white min-w-0 truncate">
+        <div className="font-display text-xl font-bold tracking-wide text-ink dark:text-off-white min-w-0 truncate">
           PAI-POL-001 Employee Handbook
         </div>
 
@@ -131,7 +131,7 @@ export function PreviewDocumentModal({
           <button
             type="button"
             onClick={onClose}
-            className="bg-[#556970] hover:bg-[#46575D] text-white font-mono text-xs font-medium px-4 py-2 rounded-lg transition-colors shadow-2xs"
+            className="bg-[#556970] hover:bg-[#46575D] text-white font-body text-xs font-medium px-4 py-2 rounded-lg transition-colors shadow-2xs"
           >
             Exit to dashboard
           </button>
@@ -146,10 +146,10 @@ export function PreviewDocumentModal({
         >
           {currentContent.sections.map((section, idx) => (
             <div key={idx} className="space-y-1.5">
-              <h3 className="font-serif text-lg font-bold text-ink dark:text-off-white">
+              <h3 className="font-display text-xl font-bold tracking-wide text-ink dark:text-off-white">
                 {section.title}
               </h3>
-              <p className="font-serif text-sm text-ink/90 dark:text-off-white/90 leading-relaxed">
+              <p className="font-body text-sm text-ink/90 dark:text-off-white/90 leading-relaxed">
                 {section.text}
               </p>
             </div>
@@ -185,14 +185,14 @@ export function PreviewDocumentModal({
         <button
           type="button"
           onClick={onRequestChanges}
-          className="w-48 sm:w-64 py-3 rounded-xl border border-[#556970] text-[#556970] dark:text-off-white bg-white dark:bg-[#15191B] font-serif text-sm font-medium hover:bg-stone/10 dark:hover:bg-stone/5 transition-colors text-center"
+          className="w-48 sm:w-64 py-3 rounded-xl border border-[#556970] text-[#556970] dark:text-off-white bg-white dark:bg-[#15191B] font-body text-sm font-medium hover:bg-stone/10 dark:hover:bg-stone/5 transition-colors text-center"
         >
           Request changes
         </button>
         <button
           type="button"
           onClick={handleApprove}
-          className="w-48 sm:w-64 py-3 rounded-xl bg-[#556970] hover:bg-[#46575D] text-white font-serif text-sm font-medium transition-colors shadow-xs text-center"
+          className="w-48 sm:w-64 py-3 rounded-xl bg-[#556970] hover:bg-[#46575D] text-white font-body text-sm font-medium transition-colors shadow-xs text-center"
         >
           Approve document
         </button>

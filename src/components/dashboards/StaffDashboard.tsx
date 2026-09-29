@@ -35,11 +35,8 @@ export function StaffDashboard() {
     { id: '3', name: 'Mayah Shobooye', role: 'JUNIOR PRODUCT DESIGNER', initials: 'MS', bg: 'bg-[#47B881]', avatar_url: null },
     { id: '4', name: 'Gbemsi', role: 'SALES & COMMS', initials: 'GB', bg: 'bg-[#ABA944]', avatar_url: null },
   ]);
-  const [todaySchedule, setTodaySchedule] = useState<any[]>([
-    { id: '1', time: '10:00', title: 'Welcome call with Valerie', sub: 'Google Meet · 30 min' },
-    { id: '2', time: '11:30', title: 'Tools walkthrough with Precious', sub: 'Google Meet · 45 min' },
-    { id: '3', time: '14:00', title: 'Team intro — coffee chat', sub: 'In person · Informal' },
-  ]);
+  const [todaySchedule, setTodaySchedule] = useState<any[]>([]);
+  const [isFutureSchedule, setIsFutureSchedule] = useState(false);
   const [onboardingProfile, setOnboardingProfile] = useState<any>(null);
   const [selectedScheduleEvent, setSelectedScheduleEvent] = useState<any | null>(null);
   const { setActiveCall } = useVideoStore();
@@ -50,7 +47,7 @@ export function StaffDashboard() {
         roomName: roomId,
         participantName: user ? `${user.first_name} ${user.last_name}` : 'Staff Member'
       });
-      
+
       setActiveCall({
         roomId,
         roomTitle: `Meeting: ${title}`,
@@ -106,7 +103,7 @@ export function StaffDashboard() {
             const fullName = u.preferred_name?.trim() || `${first} ${last}`.trim() || u.email || 'Team Member';
             const initials = `${first?.[0] || u.email?.[0] || 'U'}${last?.[0] || ''}`.toUpperCase();
             const role = u.job_title || (Array.isArray(u.roles) ? (typeof u.roles[0] === 'string' ? u.roles[0] : u.roles[0]?.name) : 'Team Member');
-            
+
             let avatar = u.avatar_url;
             if (!avatar) {
               if (fullName.toLowerCase().includes('valerie')) avatar = '/avatars/valerie.jpg';
@@ -137,46 +134,107 @@ export function StaffDashboard() {
     const fetchCalendar = async () => {
       try {
         const res = await api.get('/calendar');
-        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+        if (res.data?.success && Array.isArray(res.data.data)) {
           const events = res.data.data;
-          const todayDate = new Date();
-          const todayStr = todayDate.toISOString().split('T')[0];
-          
-          let todayEvents = events.filter((ev: any) => ev.date_str === todayStr);
-          if (todayEvents.length === 0) {
-            todayEvents = events.slice(0, 3);
-          }
+          const now = new Date();
+          const todayYear = now.getFullYear();
+          const todayMonth = String(now.getMonth() + 1).padStart(2, '0');
+          const todayDay = String(now.getDate()).padStart(2, '0');
+          const todayStr = `${todayYear}-${todayMonth}-${todayDay}`;
+          const currentHour = now.getHours();
+          const currentMinute = now.getMinutes();
 
-          if (todayEvents.length > 0) {
-            const mapped = todayEvents.map((ev: any) => {
-              let timeStr = '10:00';
-              if (ev.start_time) {
-                timeStr = ev.start_time;
-              } else if (ev.hour !== undefined && ev.hour !== null) {
-                timeStr = `${String(ev.hour).padStart(2, '0')}:00`;
+          const todayUpcomingEvents = events.filter((ev: any) => {
+            if (ev.date_str !== todayStr) return false;
+
+            let evHour = ev.hour;
+            let evMinute = 0;
+            if (ev.start_time) {
+              const parts = ev.start_time.split(':');
+              evHour = parseInt(parts[0], 10);
+              evMinute = parseInt(parts[1], 10) || 0;
+            }
+
+            if (evHour !== undefined && evHour !== null && !isNaN(evHour)) {
+              const evTotalMinutes = evHour * 60 + evMinute;
+              const currentTotalMinutes = currentHour * 60 + currentMinute;
+              if (evTotalMinutes + 30 < currentTotalMinutes) {
+                return false;
               }
+            }
+            return true;
+          });
 
-              let sub = ev.category || 'Meeting';
-              if (ev.location) {
-                sub += ` · ${ev.location}`;
-              } else if (ev.description) {
-                sub += ` · ${ev.description}`;
+          todayUpcomingEvents.sort((a: any, b: any) => {
+            const timeA = a.start_time || `${String(a.hour || 0).padStart(2, '0')}:00`;
+            const timeB = b.start_time || `${String(b.hour || 0).padStart(2, '0')}:00`;
+            return timeA.localeCompare(timeB);
+          });
+
+          let targetEvents = todayUpcomingEvents;
+          let showingFuture = false;
+
+          if (targetEvents.length === 0) {
+            const futureEvents = events.filter((ev: any) => ev.date_str && ev.date_str > todayStr);
+            futureEvents.sort((a: any, b: any) => {
+              if (a.date_str !== b.date_str) {
+                return a.date_str.localeCompare(b.date_str);
               }
-
-              return {
-                id: ev.id,
-                time: timeStr,
-                timeStr,
-                dateStr: ev.date_str || todayStr,
-                title: ev.title,
-                sub,
-                category: ev.category || 'Meeting',
-                description: ev.description || '',
-                colorBadge: 'bg-olive text-white'
-              };
+              const timeA = a.start_time || `${String(a.hour || 0).padStart(2, '0')}:00`;
+              const timeB = b.start_time || `${String(b.hour || 0).padStart(2, '0')}:00`;
+              return timeA.localeCompare(timeB);
             });
-            setTodaySchedule(mapped);
+
+            targetEvents = futureEvents.slice(0, 3);
+            if (targetEvents.length > 0) {
+              showingFuture = true;
+            }
           }
+
+          setIsFutureSchedule(showingFuture);
+
+          const formatDateLabel = (dateStr: string) => {
+            if (!dateStr) return '';
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const evDate = new Date(y, m - 1, d);
+            const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+            if (evDate.toDateString() === tomorrow.toDateString()) {
+              return 'Tomorrow';
+            }
+            return evDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+          };
+
+          const mapped = targetEvents.map((ev: any) => {
+            let timeStr = '10:00';
+            if (ev.start_time) {
+              timeStr = ev.start_time;
+            } else if (ev.hour !== undefined && ev.hour !== null) {
+              timeStr = `${String(ev.hour).padStart(2, '0')}:00`;
+            }
+
+            let sub = ev.category || 'Meeting';
+            if (showingFuture && ev.date_str) {
+              sub = `${formatDateLabel(ev.date_str)} · ${sub}`;
+            } else if (ev.location) {
+              sub += ` · ${ev.location}`;
+            } else if (ev.description) {
+              sub += ` · ${ev.description}`;
+            }
+
+            return {
+              id: ev.id,
+              time: timeStr,
+              timeStr,
+              dateStr: ev.date_str || todayStr,
+              title: ev.title,
+              sub,
+              category: ev.category || 'Meeting',
+              description: ev.description || '',
+              colorBadge: 'bg-olive text-white'
+            };
+          });
+
+          setTodaySchedule(mapped);
         }
       } catch (err) {
         console.error('Failed to fetch today schedule:', err);
@@ -293,24 +351,24 @@ export function StaffDashboard() {
   const isHandbookExternal = handbookUrl.startsWith('http://') || handbookUrl.startsWith('https://');
 
   const quickLinks = [
-    { 
-      title: 'Employee handbook', 
+    {
+      title: 'Employee handbook',
       sub: isHandbookExternal ? 'View company handbook' : 'Company handbook & code of conduct',
-      icon: <LegalDocument01Icon className="w-4 h-4 text-[#6B7477] dark:text-ink-4 shrink-0" />, 
+      icon: <LegalDocument01Icon className="w-4 h-4 text-[#6B7477] dark:text-ink-4 shrink-0" />,
       href: handbookUrl,
       isExternal: isHandbookExternal
     },
-    { 
-      title: 'Office guide & floor plan', 
+    {
+      title: 'Office guide & floor plan',
       sub: 'Workspace info & directory',
-      icon: <Location01Icon className="w-4 h-4 text-[#6B7477] dark:text-ink-4 shrink-0" />, 
+      icon: <Location01Icon className="w-4 h-4 text-[#6B7477] dark:text-ink-4 shrink-0" />,
       href: onboardingProfile?.workspace_info?.guide_url || '#',
       isExternal: !!(onboardingProfile?.workspace_info?.guide_url?.startsWith('http'))
     },
-    { 
-      title: 'Get support', 
+    {
+      title: 'Get support',
       sub: supportEmail,
-      icon: <HeadsetIcon className="w-4 h-4 text-[#6B7477] dark:text-ink-4 shrink-0" />, 
+      icon: <HeadsetIcon className="w-4 h-4 text-[#6B7477] dark:text-ink-4 shrink-0" />,
       href: `mailto:${supportEmail}`,
       isExternal: false
     },
@@ -319,20 +377,20 @@ export function StaffDashboard() {
   return (
     <DashboardShell user={user} accentColor="bg-olive/20 text-olive-dark" role="Staff" activeNav="home">
       <div className="max-w-7xl mx-auto pb-12 pt-2">
-        
+
         {/* 12-Column Grid Layout: 7 Columns Left, 5 Columns Right */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          
+
           {/* LEFT COLUMN (lg:col-span-7) */}
           <div className="lg:col-span-7 space-y-6">
-            
+
             {/* Top Greeting Hero Card (Col Span 7) */}
-            <div 
+            <div
               className="p-6 sm:p-7 rounded-xl relative overflow-hidden shadow-xs text-white flex flex-col justify-center min-h-[155px] border border-stone/20"
               style={{ background: 'linear-gradient(80.6deg, #556970 47.88%, #aba944)' }}
             >
               <div className="relative z-10 max-w-[450px]">
-                <h1 className="font-serif text-xl sm:text-[22px] font-semibold text-white mb-1.5 leading-[1.4] tracking-wide">
+                <h1 className="font-display text-2xl sm:text-[28px] font-bold text-white mb-1.5 leading-[1.3] tracking-wide">
                   Welcome to PhoennixAI, {firstName}.
                 </h1>
                 <p className="font-body italic text-xs sm:text-[13px] text-[#E5E7E6] dark:text-stone-200/90 leading-[1.5]">
@@ -355,27 +413,27 @@ export function StaffDashboard() {
             </div>
 
             {/* Your Onboarding Progress Section */}
-            <div>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2.5">
-                <h2 className="font-mono text-xs uppercase tracking-widest text-[#1F2426] dark:text-off-white font-medium">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-display text-lg tracking-wide uppercase text-[#1F2426] dark:text-off-white font-semibold">
                   Your onboarding progress
-                </h2>
+                </span>
                 <span className="font-mono text-xs text-[#6B7477] dark:text-ink-4">
                   Step {activeStepNumber} of 6 &middot; {activeTaskObj.title}
                 </span>
               </div>
-              
-              {/* 6-Segment Progress Indicator */}
+
+              {/* Steps Progress Segment Bars */}
               <div className="grid grid-cols-6 gap-2 cursor-pointer" onClick={() => handleOpenOnboarding(activeStepNumber)}>
                 {onboardingTasks.map((t) => (
                   <div
                     key={t.step}
-                    className={`h-[4px] rounded-full transition-all duration-300 ${
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
                       t.status === 'completed'
-                        ? 'bg-[#47B881]' // Completed
+                        ? 'bg-[#47B881]'
                         : t.status === 'active'
-                        ? 'bg-[#ABA944]' // Active
-                        : 'bg-[#D6D5C8]/60 dark:bg-stone/20' // Pending
+                        ? 'bg-[#ABA944]'
+                        : 'bg-stone/50 dark:bg-slate-700/60'
                     }`}
                   />
                 ))}
@@ -387,8 +445,8 @@ export function StaffDashboard() {
               {onboardingTasks.map((task) => {
                 let badgeContent;
                 let cardStyles = 'bg-white dark:bg-[#1A1F22] border-stone/60 dark:border-stone/20 hover:border-slate/40 text-[#1F2426] dark:text-off-white shadow-2xs';
-                let titleStyles = 'font-serif text-[14px] font-normal text-[#1F2426] dark:text-off-white';
-                let subStyles = 'font-mono text-[11px] text-[#6B7477] dark:text-ink-4';
+                let titleStyles = 'font-display text-[16px] font-semibold tracking-wide text-[#1F2426] dark:text-off-white';
+                let subStyles = 'font-body text-xs text-[#6B7477] dark:text-ink-4';
 
                 if (task.status === 'completed') {
                   badgeContent = (
@@ -397,8 +455,8 @@ export function StaffDashboard() {
                     </div>
                   );
                   cardStyles += ' opacity-65 dark:opacity-55';
-                  titleStyles = 'font-serif text-[14px] font-light text-[#1F2426]/70 dark:text-off-white/70';
-                  subStyles = 'font-mono text-[11px] text-[#6B7477]/70 dark:text-ink-4/70';
+                  titleStyles = 'font-display text-[16px] font-normal tracking-wide text-[#1F2426]/70 dark:text-off-white/70';
+                  subStyles = 'font-body text-xs text-[#6B7477]/70 dark:text-ink-4/70';
                 } else if (task.status === 'active') {
                   badgeContent = (
                     <div className="w-6 h-6 rounded-full bg-[#ABA944] text-white font-mono text-xs font-bold flex items-center justify-center shrink-0 shadow-2xs">
@@ -423,7 +481,7 @@ export function StaffDashboard() {
                     {badgeContent}
                     <div className="min-w-0 flex-1">
                       <h3 className={`truncate ${titleStyles} leading-tight`}>{task.title}</h3>
-                      <p className={`truncate mt-1 ${subStyles} leading-tight`}>{task.subtitle}</p>
+                      <p className={`truncate mt-0.5 ${subStyles} leading-tight`}>{task.subtitle}</p>
                     </div>
                   </div>
                 );
@@ -434,7 +492,7 @@ export function StaffDashboard() {
 
           {/* RIGHT COLUMN (lg:col-span-5) */}
           <div className="lg:col-span-5 space-y-6">
-            
+
             {/* MEET THE TEAM */}
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -461,11 +519,11 @@ export function StaffDashboard() {
                     <div className={`w-8 h-8 rounded-lg ${member.bg} text-white font-serif text-xs font-semibold flex items-center justify-center shrink-0 shadow-2xs overflow-hidden relative`}>
                       <span>{member.initials}</span>
                       {member.avatar_url && (
-                        <img 
-                          src={getAvatarUrl(member.avatar_url)!} 
-                          alt={member.name} 
-                          className="absolute inset-0 w-full h-full object-cover" 
-                          onError={(e) => { e.currentTarget.style.display = 'none'; }} 
+                        <img
+                          src={getAvatarUrl(member.avatar_url)!}
+                          alt={member.name}
+                          className="absolute inset-0 w-full h-full object-cover"
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         />
                       )}
                     </div>
@@ -482,11 +540,11 @@ export function StaffDashboard() {
               </div>
             </div>
 
-            {/* TODAY'S SCHEDULE */}
+            {/* TODAY'S / UPCOMING SCHEDULE */}
             <div>
               <div className="flex items-center justify-between mb-3">
                 <h2 className="font-mono text-xs uppercase tracking-widest text-[#1F2426] dark:text-off-white font-medium">
-                  Today&apos;s Schedule
+                  {isFutureSchedule ? 'Upcoming Schedule' : "Today's Schedule"}
                 </h2>
                 <button
                   onClick={() => router.push('/dashboard/staff/calendar')}
@@ -500,7 +558,7 @@ export function StaffDashboard() {
               <div className="bg-white dark:bg-[#1A1F22] rounded-xl border border-stone/60 dark:border-stone/20 px-5 py-2 shadow-2xs divide-y divide-stone/30 dark:divide-stone/20">
                 {todaySchedule.length === 0 ? (
                   <div className="py-6 text-center">
-                    <div className="font-serif text-sm text-[#1F2426] dark:text-off-white mb-1">No scheduled events for today</div>
+                    <div className="font-serif text-sm text-[#1F2426] dark:text-off-white mb-1">No upcoming scheduled events</div>
                     <p className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mb-3">Your schedule is clear. Check the calendar for upcoming team rituals.</p>
                     <button
                       onClick={() => router.push('/dashboard/staff/calendar')}
@@ -581,6 +639,7 @@ export function StaffDashboard() {
       <StaffOnboardingModal
         isOpen={isOnboardingModalOpen}
         initialStep={selectedOnboardingStep}
+        userName={user?.first_name || 'Lena'}
         onClose={() => setIsOnboardingModalOpen(false)}
         onStateChange={handleOnboardingStateChange}
       />
