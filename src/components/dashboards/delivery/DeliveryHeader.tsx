@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ChevronDown,
   Star,
@@ -13,8 +13,13 @@ import {
 import { DeliveryTab } from './types';
 import { toast } from '@/lib/toast';
 
+import { toggleProjectStar } from '@/lib/deliveryApi';
+
 interface DeliveryHeaderProps {
+  selectedProjectId?: string;
   selectedProjectName: string;
+  isStarred?: boolean;
+  onToggleStar?: () => void;
   activeTab: DeliveryTab;
   onSelectTab: (tab: DeliveryTab) => void;
   onOpenSprintModal: () => void;
@@ -22,21 +27,53 @@ interface DeliveryHeaderProps {
 }
 
 export function DeliveryHeader({
+  selectedProjectId,
   selectedProjectName,
+  isStarred: isStarredProp,
+  onToggleStar,
   activeTab,
   onSelectTab,
   onOpenSprintModal,
   onOpenKairos,
 }: DeliveryHeaderProps) {
-  const [isStarred, setIsStarred] = useState(true);
+  const [isStarred, setIsStarred] = useState(isStarredProp ?? true);
   const [status, setStatus] = useState<'on_track' | 'at_risk' | 'delayed'>('on_track');
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
+
+  useEffect(() => {
+    if (isStarredProp !== undefined) {
+      setIsStarred(isStarredProp);
+    }
+  }, [isStarredProp]);
+
+  const handleToggleStar = async () => {
+    if (onToggleStar) {
+      onToggleStar();
+      return;
+    }
+    const nextStarred = !isStarred;
+    setIsStarred(nextStarred);
+    if (selectedProjectId) {
+      try {
+        await toggleProjectStar(selectedProjectId, nextStarred);
+        toast.info(
+          nextStarred ? 'Added to Favourites' : 'Removed from Favourites',
+          `"${selectedProjectName}" ${nextStarred ? 'marked as favourite' : 'removed from favourites'}.`
+        );
+        window.dispatchEvent(new CustomEvent('delivery:activity_updated'));
+        window.dispatchEvent(new CustomEvent('delivery:refresh_projects'));
+      } catch (err: any) {
+        setIsStarred(!nextStarred);
+        toast.error('Error', err.message || 'Could not update star status');
+      }
+    }
+  };
 
   // Upper navigation tabs (EXCLUDING 'projects' as specifically requested by the user)
   const tabs: { id: DeliveryTab; label: string; badge?: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'list', label: 'List' },
-    { id: 'board', label: 'Board' },
+    { id: 'board', label: 'Kaban' },
     { id: 'timeline', label: 'Timeline' },
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'calendar', label: 'Calendar' },
@@ -73,7 +110,7 @@ export function DeliveryHeader({
           {/* Favorite Star */}
           <button
             type="button"
-            onClick={() => setIsStarred(!isStarred)}
+            onClick={handleToggleStar}
             className="p-1.5 rounded-lg border border-stone/30 dark:border-stone/20 hover:bg-stone/10 transition-colors cursor-pointer text-ink-4 hover:text-[#F5B745]"
             title={isStarred ? 'Unstar project' : 'Star project'}
           >

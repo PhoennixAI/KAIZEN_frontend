@@ -12,9 +12,11 @@ import { toast } from '@/lib/toast';
 
 interface OverviewTabProps {
   onNavigateToBoard: () => void;
+  selectedProjectId?: string;
+  selectedProjectName?: string;
 }
 
-export function OverviewTab({ onNavigateToBoard }: OverviewTabProps) {
+export function OverviewTab({ onNavigateToBoard, selectedProjectId, selectedProjectName }: OverviewTabProps) {
   const milestones = [
     {
       id: 1,
@@ -74,13 +76,13 @@ export function OverviewTab({ onNavigateToBoard }: OverviewTabProps) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="font-mono text-[10.5px] uppercase tracking-widest text-ink-4 font-semibold mb-1">
-            PROJECT OVERVIEW · KZN
+            PROJECT OVERVIEW · {selectedProjectId ? selectedProjectId.substring(0, 3).toUpperCase() : 'KZN'}
           </div>
           <h1 className="font-serif text-2xl font-bold text-ink dark:text-off-white tracking-tight">
-            Kaizen.os
+            {selectedProjectName || 'Kaizen.os'}
           </h1>
           <p className="font-serif text-xs text-ink-4 mt-1">
-            Internal operating system delivery across product, people, and evidence.
+            Live delivery stream across product, engineering, and evidence.
           </p>
         </div>
 

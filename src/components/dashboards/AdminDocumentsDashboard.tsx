@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   FileText, 
   Check, 
@@ -28,7 +28,7 @@ interface ActionQueueItem {
   title: string;
   subtitle: string;
   category: string;
-  badge: 'Review Due' | 'Follow Up' | 'Commented' | 'Completed';
+  badge: string;
   author: string;
   pages?: number;
   previewContent?: string;
@@ -76,12 +76,13 @@ const INITIAL_ACTION_QUEUE: ActionQueueItem[] = [
 
 export function AdminDocumentsDashboard() {
   const user = useAuthUser('admin');
-  const [filter, setFilter] = useState<'All' | 'Review Due' | 'Follow Up' | 'Commented'>('All');
+  const [filter, setFilter] = useState<'All' | 'Review Due' | 'Follow Up' | 'Commented' | 'Completed' | string>('All');
   const [actionQueue, setActionQueue] = useState<ActionQueueItem[]>(INITIAL_ACTION_QUEUE);
   const [selectedDoc, setSelectedDoc] = useState<ActionQueueItem | null>(null);
   const [activePathwayModal, setActivePathwayModal] = useState<'review' | 'esign' | 'tracker' | null>(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [showDrivePickerModal, setShowDrivePickerModal] = useState(false);
+  const [integrations, setIntegrations] = useState<Record<string, { connected: boolean }>>({});
 
   // Internal Review Page
   const [showReviewPage, setShowReviewPage] = useState(false);
@@ -136,9 +137,66 @@ export function AdminDocumentsDashboard() {
     }
   };
 
+  // Load integrations from backend
+  const fetchIntegrations = async () => {
+    try {
+      const res = await api.get('/integrations');
+      if (res.data?.success && res.data.data) {
+        setIntegrations(res.data.data);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     fetchDocuments();
+    fetchIntegrations();
   }, []);
+
+  const openDocViewer = (tab: 'review' | 'esign' | 'tracker') => {
+    setReviewFile(null);
+    setReviewExistingDocId(undefined);
+    setReviewIsGoogleDrive(false);
+    setReviewDocTitle(undefined);
+    setReviewDocAuthor(undefined);
+    setReviewInitialTab(tab);
+    setShowReviewPage(true);
+  };
+
+  const awaitingReviewCount = useMemo(() => {
+    return actionQueue.filter(item => {
+      const b = (item.badge || '').toLowerCase();
+      return b === 'review due' || b === 'commented' || b === 'draft' || b.includes('review');
+    }).length;
+  }, [actionQueue]);
+
+  const awaitingSignatureCount = useMemo(() => {
+    return actionQueue.filter(item => {
+      const b = (item.badge || '').toLowerCase();
+      return b === 'follow up' || b.includes('signature') || b.includes('awaiting') || b.includes('pending');
+    }).length;
+  }, [actionQueue]);
+
+  const completedRecordsCount = useMemo(() => {
+    return actionQueue.filter(item => {
+      const b = (item.badge || '').toLowerCase();
+      return b === 'completed' || b === 'approved' || b === 'signed' || b.includes('approv') || b.includes('complet');
+    }).length;
+  }, [actionQueue]);
+
+  const connectedSourcesCount = useMemo(() => {
+    const sourcesSet = new Set<string>();
+    sourcesSet.add('local_storage');
+    actionQueue.forEach(d => {
+      if (d.source === 'google_drive') sourcesSet.add('google_drive');
+      else if (d.source && d.source !== 'system' && d.source !== 'upload') sourcesSet.add(d.source);
+    });
+    Object.keys(integrations).forEach(k => {
+      if (integrations[k]?.connected) sourcesSet.add(k);
+    });
+    return sourcesSet.size;
+  }, [actionQueue, integrations]);
 
   if (!user) return <LoadingScreen />;
 
@@ -298,7 +356,7 @@ export function AdminDocumentsDashboard() {
           {/* Card 1: Awaiting review */}
           <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 sm:p-6 border border-stone/50 dark:border-stone/20 shadow-2xs">
             <div className="font-sans text-3xl sm:text-4xl font-light text-[#3E4F55] dark:text-off-white">
-              02
+              {String(awaitingReviewCount).padStart(2, '0')}
             </div>
             <div className="font-mono text-[11px] sm:text-xs text-[#6B7477] dark:text-ink-4 tracking-wider mt-2">
               Awaiting review
@@ -308,7 +366,7 @@ export function AdminDocumentsDashboard() {
           {/* Card 2: Awaiting signature */}
           <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 sm:p-6 border border-stone/50 dark:border-stone/20 shadow-2xs">
             <div className="font-sans text-3xl sm:text-4xl font-light text-[#ABA944]">
-              03
+              {String(awaitingSignatureCount).padStart(2, '0')}
             </div>
             <div className="font-mono text-[11px] sm:text-xs text-[#6B7477] dark:text-ink-4 tracking-wider mt-2">
               Awaiting signature
@@ -318,7 +376,7 @@ export function AdminDocumentsDashboard() {
           {/* Card 3: Completed records */}
           <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 sm:p-6 border border-stone/50 dark:border-stone/20 shadow-2xs">
             <div className="font-sans text-3xl sm:text-4xl font-light text-[#47B881]">
-              21
+              {String(completedRecordsCount).padStart(2, '0')}
             </div>
             <div className="font-mono text-[11px] sm:text-xs text-[#6B7477] dark:text-ink-4 tracking-wider mt-2">
               Completed records
@@ -328,7 +386,7 @@ export function AdminDocumentsDashboard() {
           {/* Card 4: Connected sources */}
           <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 sm:p-6 border border-stone/50 dark:border-stone/20 shadow-2xs">
             <div className="font-sans text-3xl sm:text-4xl font-light text-[#3E4F55] dark:text-off-white">
-              04
+              {String(connectedSourcesCount).padStart(2, '0')}
             </div>
             <div className="font-mono text-[11px] sm:text-xs text-[#6B7477] dark:text-ink-4 tracking-wider mt-2">
               Connected sources
@@ -352,55 +410,79 @@ export function AdminDocumentsDashboard() {
 
             {/* Pathway 1: Review & Collaborate */}
             <div
-              onClick={() => setActivePathwayModal('review')}
-              className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center gap-4 cursor-pointer group shadow-2xs"
+              onClick={() => openDocViewer('review')}
+              className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center justify-between gap-4 cursor-pointer group shadow-2xs"
             >
-              <div className="w-8 h-8 rounded-lg bg-[#EFEFE8] dark:bg-[#2A3135] text-[#6B7477] dark:text-ink-4 font-mono text-xs font-semibold flex items-center justify-center shrink-0 border border-stone/30 dark:border-stone/10">
-                RV
+              <div className="flex items-center gap-4 min-w-0 flex-1">
+                <div className="w-8 h-8 rounded-lg bg-[#EFEFE8] dark:bg-[#2A3135] text-[#6B7477] dark:text-ink-4 font-mono text-xs font-semibold flex items-center justify-center shrink-0 border border-stone/30 dark:border-stone/10">
+                  RV
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors">
+                    Review &amp; Collaborate
+                  </div>
+                  <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 leading-snug">
+                    Choose a document, preview the current version, invite internal collaborators, comment, request change or approve documents.
+                  </div>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors">
-                  Review &amp; Collaborate
-                </div>
-                <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 leading-snug">
-                  Choose a document, preview the current version, invite internal collaborators, comment, request change or approve documents.
-                </div>
+              <div className="shrink-0">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white dark:bg-[#2A3135] border border-stone/30 dark:border-stone/10 text-xs font-mono font-medium text-[#3E4F55] dark:text-off-white group-hover:bg-[#556970] group-hover:text-white dark:group-hover:bg-[#556970] transition-colors shadow-2xs">
+                  <span>Open Viewer</span>
+                  <span aria-hidden="true">&rarr;</span>
+                </span>
               </div>
             </div>
 
             {/* Pathway 2: Send for E-Signature */}
             <div
-              onClick={() => setActivePathwayModal('esign')}
-              className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center gap-4 cursor-pointer group shadow-2xs"
+              onClick={() => openDocViewer('esign')}
+              className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center justify-between gap-4 cursor-pointer group shadow-2xs"
             >
-              <div className="w-8 h-8 rounded-lg bg-[#EFEFE8] dark:bg-[#2A3135] text-[#6B7477] dark:text-ink-4 font-mono text-xs font-semibold flex items-center justify-center shrink-0 border border-stone/30 dark:border-stone/10">
-                SG
+              <div className="flex items-center gap-4 min-w-0 flex-1">
+                <div className="w-8 h-8 rounded-lg bg-[#EFEFE8] dark:bg-[#2A3135] text-[#6B7477] dark:text-ink-4 font-mono text-xs font-semibold flex items-center justify-center shrink-0 border border-stone/30 dark:border-stone/10">
+                  SG
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors">
+                    Send for E-Signature
+                  </div>
+                  <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 leading-snug">
+                    Choose or create a document, add staff, clients or partners, place fields, package the email and track signatures.
+                  </div>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors">
-                  Send for E-Signature
-                </div>
-                <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 leading-snug">
-                  Choose or create a document, add staff, clients or partners, place fields, package the email and track signatures.
-                </div>
+              <div className="shrink-0">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white dark:bg-[#2A3135] border border-stone/30 dark:border-stone/10 text-xs font-mono font-medium text-[#3E4F55] dark:text-off-white group-hover:bg-[#556970] group-hover:text-white dark:group-hover:bg-[#556970] transition-colors shadow-2xs">
+                  <span>Sign Document</span>
+                  <span aria-hidden="true">&rarr;</span>
+                </span>
               </div>
             </div>
 
             {/* Pathway 3: Open Status Tracker */}
             <div
-              onClick={() => setActivePathwayModal('tracker')}
-              className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center gap-4 cursor-pointer group shadow-2xs"
+              onClick={() => openDocViewer('tracker')}
+              className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center justify-between gap-4 cursor-pointer group shadow-2xs"
             >
-              <div className="w-8 h-8 rounded-lg bg-[#EFEFE8] dark:bg-[#2A3135] text-[#6B7477] dark:text-ink-4 font-mono text-xs font-semibold flex items-center justify-center shrink-0 border border-stone/30 dark:border-stone/10">
-                ST
+              <div className="flex items-center gap-4 min-w-0 flex-1">
+                <div className="w-8 h-8 rounded-lg bg-[#EFEFE8] dark:bg-[#2A3135] text-[#6B7477] dark:text-ink-4 font-mono text-xs font-semibold flex items-center justify-center shrink-0 border border-stone/30 dark:border-stone/10">
+                  ST
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors">
+                    Open Status Tracker
+                  </div>
+                  <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 leading-snug">
+                    Monitor sent, viewed, signed, declined, expired and completed requests.
+                  </div>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors">
-                  Open Status Tracker
-                </div>
-                <div className="font-mono text-[11px] text-[#6B7477] dark:text-ink-4 mt-0.5 leading-snug">
-                  Monitor sent, viewed, signed, declined, expired and completed requests.
-                </div>
+              <div className="shrink-0">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white dark:bg-[#2A3135] border border-stone/30 dark:border-stone/10 text-xs font-mono font-medium text-[#3E4F55] dark:text-off-white group-hover:bg-[#556970] group-hover:text-white dark:group-hover:bg-[#556970] transition-colors shadow-2xs">
+                  <span>Open Tracker</span>
+                  <span aria-hidden="true">&rarr;</span>
+                </span>
               </div>
             </div>
 

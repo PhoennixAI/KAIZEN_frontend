@@ -710,10 +710,10 @@ export function InternalReviewPage({
     return workspaceDocs.filter(isApproved);
   }, [workspaceDocs, isApproved]);
 
-  const activeRequestsCount = Math.max(draftDocs.length, 8);
-  const awaitingSignatureCount = Math.max(pendingDocs.length, 3);
-  const completedRecordsCount = Math.max(approvedDocs.length, 21);
-  const totalTrackedCount = activeRequestsCount + awaitingSignatureCount + completedRecordsCount;
+  const activeRequestsCount = draftDocs.length;
+  const awaitingSignatureCount = pendingDocs.length;
+  const completedRecordsCount = approvedDocs.length;
+  const totalTrackedCount = workspaceDocs.length;
 
   /* Fetch all team members for inviting */
   const fetchAllTeam = useCallback(async () => {
@@ -2568,7 +2568,7 @@ export function InternalReviewPage({
                       ? 'bg-[#3A4549] text-white dark:bg-stone-200 dark:text-stone-900'
                       : 'bg-stone-300 text-stone-600 dark:bg-stone-700 dark:text-stone-300'
                   }`}>
-                    {draftDocs.length > 0 ? draftDocs.length : 4}
+                    {draftDocs.length}
                   </span>
                 </button>
 
@@ -2588,7 +2588,7 @@ export function InternalReviewPage({
                       ? 'bg-[#3A4549] text-white dark:bg-stone-200 dark:text-stone-900'
                       : 'bg-stone-300 text-stone-600 dark:bg-stone-700 dark:text-stone-300'
                   }`}>
-                    {pendingDocs.length > 0 ? pendingDocs.length : 2}
+                    {pendingDocs.length}
                   </span>
                 </button>
 
@@ -2608,7 +2608,7 @@ export function InternalReviewPage({
                       ? 'bg-[#3A4549] text-white dark:bg-stone-200 dark:text-stone-900'
                       : 'bg-stone-300 text-stone-600 dark:bg-stone-700 dark:text-stone-300'
                   }`}>
-                    {approvedDocs.length > 0 ? approvedDocs.length : 1}
+                    {approvedDocs.length}
                   </span>
                 </button>
               </div>

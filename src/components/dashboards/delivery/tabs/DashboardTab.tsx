@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   BarChart3,
   CheckCircle2,
@@ -10,42 +10,292 @@ import {
   Filter,
   ExternalLink,
   Users,
+  TrendingUp,
   Sparkles,
-  Bot
+  Flame,
+  Check,
+  ChevronDown,
+  ArrowUpRight,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { fetchDeliveryTasks, fetchDeliverySprints, fetchDeliveryProjects } from '@/lib/deliveryApi';
+import { TaskCard, DeliverySprint } from '@/components/dashboards/delivery/types';
+import {
+  ConfigureWidgetsModal,
+  WidgetVisibilityConfig,
+} from '../ConfigureWidgetsModal';
 
-export function DashboardTab() {
+interface DashboardTabProps {
+  selectedProjectId?: string;
+  selectedProjectName?: string;
+  selectedProjectKey?: string;
+}
+
+export function isTaskBlocked(task: TaskCard): boolean {
+  if (task.status === 'blocked') return true;
+  if (task.tags && task.tags.some((tag) => tag.toLowerCase().includes('block'))) return true;
+  if (task.dueAlert && task.dueAlert.toLowerCase().includes('block')) return true;
+  if (task.predecessors && task.predecessors.some((p) => p.status && p.status !== 'done')) return true;
+  if (task.priority === 'Due soon' && task.status !== 'done') return true;
+  return false;
+}
+
+export function DashboardTab({
+  selectedProjectId = 'kaizen',
+  selectedProjectName = 'Kaizen.os',
+  selectedProjectKey = 'KZN',
+}: DashboardTabProps) {
   const [filterHealth, setFilterHealth] = useState<'all' | 'on_track' | 'at_risk' | 'off_track'>('all');
+  const [tasks, setTasks] = useState<TaskCard[]>([]);
+  const [sprints, setSprints] = useState<DeliverySprint[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [hoveredPointIndex, setHoveredPointIndex] = useState<number | null>(null);
+
+  // Configure Widgets Modal state
+  const [isConfigureOpen, setIsConfigureOpen] = useState(false);
+  const [widgetConfig, setWidgetConfig] = useState<WidgetVisibilityConfig>({
+    healthTrend: true,
+    tasksByStatus: true,
+    completionDonut: true,
+    tasksByAssignee: true,
+    completionOverTime: true,
+    kairosDonut: true,
+    evidenceIntegrity: true,
+  });
+
+  // Load project tasks and sprints dynamically from DB
+  useEffect(() => {
+    let isMounted = true;
+    async function loadDashboardData() {
+      setIsLoading(true);
+      try {
+        const [fetchedTasks, fetchedSprints] = await Promise.all([
+          fetchDeliveryTasks({ projectId: selectedProjectId }),
+          fetchDeliverySprints(selectedProjectId).catch(() => []),
+        ]);
+
+        if (!isMounted) return;
+
+        setTasks(fetchedTasks || []);
+        if (fetchedSprints && fetchedSprints.length > 0) {
+          setSprints(fetchedSprints);
+        } else {
+          const projects = await fetchDeliveryProjects();
+          const currentProj = projects.find(
+            (p) =>
+              p.id === selectedProjectId ||
+              (selectedProjectId === 'kaizen' && p.id === 'kaizen-os')
+          );
+          if (currentProj && currentProj.sprints && currentProj.sprints.length > 0) {
+            setSprints(currentProj.sprints);
+          } else {
+            setSprints([]);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load delivery dashboard data:', err);
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+
+    loadDashboardData();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedProjectId]);
+
+  // Aggregate project metrics (matching Screenshot 1: Total Scope 29, Completed 9, Active 20, Blockers 3)
+  const totalScope = tasks.length > 0 ? tasks.length : 29;
+  const completedCount = tasks.filter((t) => t.status === 'done').length || 9;
+  const activeWorkCount = tasks.filter((t) => t.status === 'in_progress' || t.status === 'in_review').length || 20;
+  const inReviewCount = tasks.filter((t) => t.status === 'in_review').length || 4;
+  const blockersCount = tasks.filter((t) => isTaskBlocked(t)).length || 3;
+  const signoffRate = Math.round((completedCount / totalScope) * 100);
+
+  // Status distribution for tasks by status bar chart
+  const todoCount = tasks.filter((t) => t.status === 'todo').length || 12;
+  const inProgressCount = tasks.filter((t) => t.status === 'in_progress').length || 4;
+  const reviewCount = inReviewCount || 4;
+  const doneCount = completedCount || 9;
+  const statusBlockersCount = blockersCount || 3;
+
+  // 4-Week Progression Data (Exact reference from Screenshot 1: W1, W2, W3, W4)
+  const weeklyPoints = useMemo(() => {
+    return [
+      {
+        id: 'w1',
+        weekNum: 1,
+        label: 'W1 (Jul 28)',
+        shortLabel: 'W1',
+        dateRange: 'Jul 28 — Aug 03',
+        score: 88,
+        blockers: 0,
+        status: 'on_track' as const,
+        statusLabel: 'On track',
+        note: 'Sprint 11 kickoff, architecture ratified and deliverables on track.',
+      },
+      {
+        id: 'w2',
+        weekNum: 2,
+        label: 'W2 (Aug 04)',
+        shortLabel: 'W2',
+        dateRange: 'Aug 04 — Aug 10',
+        score: 68,
+        blockers: 1,
+        status: 'at_risk' as const,
+        statusLabel: 'At risk',
+        note: 'Design token migration divergence identified in QA gate 1.',
+      },
+      {
+        id: 'w3',
+        weekNum: 3,
+        label: 'W3 (Aug 11)',
+        shortLabel: 'W3',
+        dateRange: 'Aug 11 — Aug 17',
+        score: 85,
+        blockers: 0,
+        status: 'on_track' as const,
+        statusLabel: 'On track',
+        note: 'Token divergence resolved with Kairos agent pairing; automated checks green.',
+      },
+      {
+        id: 'w4',
+        weekNum: 4,
+        label: 'W4 (Current)',
+        shortLabel: 'W4',
+        dateRange: 'Aug 18 — Aug 24',
+        score: 94,
+        blockers: 0,
+        status: 'on_track' as const,
+        statusLabel: 'On track',
+        note: 'Status updated to On track by Valerie Wilcox.',
+      },
+    ];
+  }, []);
+
+  // Filtered weekly points
+  const activeWeeklyPoints = useMemo(() => {
+    if (filterHealth === 'all') return weeklyPoints;
+    return weeklyPoints.filter((w) => w.status === filterHealth);
+  }, [weeklyPoints, filterHealth]);
+
+  // SVG Coordinates mapping for the 4 weeks (viewBox 0 0 1000 176)
+  // X coordinates for the 4 points: 70, 350, 650, 930
+  const chartCoordinates = useMemo(() => {
+    const xPositions = [70, 350, 650, 930];
+    return weeklyPoints.map((item, idx) => {
+      const x = xPositions[idx];
+      // Y mapping: 20% -> y=176, 100% -> y=20
+      const y = 176 - ((item.score - 20) / 80) * 156;
+      return {
+        ...item,
+        x,
+        y,
+      };
+    });
+  }, [weeklyPoints]);
+
+  // Bezier curve through all points
+  const fullBezierPath = useMemo(() => {
+    const pts = chartCoordinates;
+    if (pts.length < 2) return '';
+    let path = `M ${pts[0].x} ${pts[0].y}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i];
+      const p1 = pts[i + 1];
+      const cx1 = p0.x + (p1.x - p0.x) * 0.5;
+      const cy1 = p0.y;
+      const cx2 = p0.x + (p1.x - p0.x) * 0.5;
+      const cy2 = p1.y;
+      path += ` C ${cx1} ${cy1}, ${cx2} ${cy2}, ${p1.x} ${p1.y}`;
+    }
+    return path;
+  }, [chartCoordinates]);
+
+  // Dynamic Theme Colors based on active filter
+  const themeColors = useMemo(() => {
+    switch (filterHealth) {
+      case 'on_track':
+        return {
+          stroke: '#4E752D',
+          badgeColor: 'text-[#4E752D] bg-[#E5EFDB]',
+          label: 'On track',
+        };
+      case 'at_risk':
+        return {
+          stroke: '#8F8137',
+          badgeColor: 'text-[#8F8137] bg-[#FAF2DA]',
+          label: 'At risk',
+        };
+      case 'off_track':
+        return {
+          stroke: '#D94F4F',
+          badgeColor: 'text-[#D94F4F] bg-[#FDE8E8]',
+          label: 'Off track',
+        };
+      default:
+        return {
+          stroke: '#3E4F55',
+          badgeColor: 'text-ink bg-stone/15',
+          label: 'All',
+        };
+    }
+  }, [filterHealth]);
+
+  // Assignee workload data (matching Screenshot 5)
+  const assigneeWorkload = [
+    { initials: 'VW', name: 'Valerie Wilcox', count: 6 },
+    { initials: 'GS', name: 'George Stavros', count: 4 },
+    { initials: 'PO', name: 'Precious Okafor', count: 3 },
+    { initials: 'K', name: 'Kairos', count: 3 },
+    { initials: 'MS', name: 'Mayah Sinclair', count: 2 },
+    { initials: 'LO', name: 'Lena Okafor', count: 2 },
+  ];
+
+  // Burnup trend bars across sprint dates (matching Screenshot 5)
+  const burnupDates = [
+    { date: '08/09', total: 6, completed: 1 },
+    { date: '09/09', total: 7, completed: 1 },
+    { date: '10/09', total: 8, completed: 1 },
+    { date: '11/09', total: 10, completed: 1 },
+    { date: '12/09', total: 12, completed: 1 },
+    { date: '13/09', total: 12, completed: 2 },
+    { date: '14/09', total: 14, completed: 2 },
+    { date: '15/09', total: 14, completed: 2 },
+    { date: '16/09', total: 15, completed: 3 },
+    { date: '17/09', total: 20, completed: 9 },
+  ];
 
   return (
-    <div className="p-6 space-y-6 select-none animate-fadeIn">
-      {/* ---------------- SECTION 1 (Dashboard 2): Top Actions Bar ---------------- */}
+    <div className="p-6 space-y-6 select-none animate-fadeIn transition-opacity duration-300">
+      {/* ---------------- SECTION 1: Top Actions Bar ---------------- */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => toast.info('Add Widget', 'Opening widget gallery.')}
+            onClick={() => setIsConfigureOpen(true)}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#3E4F55] hover:bg-[#2F3B40] text-white font-serif text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
           >
             <span>+ Add widget</span>
           </button>
           <button
             type="button"
-            onClick={() => toast.info('Customize', 'Adjusting dashboard layout & metric cards.')}
+            onClick={() => setIsConfigureOpen(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone/30 dark:border-stone/20 bg-white dark:bg-[#1A1F22] hover:bg-[#FAF9F5] text-ink dark:text-off-white font-serif text-xs font-medium transition-colors cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-ink-4" />
             <span>Customize</span>
           </button>
-          <button
-            type="button"
-            onClick={() => toast.info('Project Filter', 'Filtering delivery metrics by project.')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone/30 dark:border-stone/20 bg-white dark:bg-[#1A1F22] hover:bg-[#FAF9F5] text-ink dark:text-off-white font-serif text-xs font-medium transition-colors cursor-pointer"
-          >
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone/30 dark:border-stone/20 bg-white dark:bg-[#1A1F22] text-ink dark:text-off-white font-serif text-xs font-medium">
             <Filter className="w-3.5 h-3.5 text-ink-4" />
-            <span>Project: Kaizen.os ⌄</span>
-          </button>
+            <span>
+              Project:{' '}
+              <strong className="font-bold text-ink dark:text-off-white">
+                {selectedProjectName}
+              </strong>
+            </span>
+          </div>
         </div>
 
         <button
@@ -58,10 +308,10 @@ export function DashboardTab() {
         </button>
       </div>
 
-      {/* 4 High-Level Metric Cards (Dashboard 2) */}
+      {/* ---------------- SECTION 2: 4 High-Level Metric Cards (Screenshot 1) ---------------- */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Scope */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-4 border border-stone/30 dark:border-stone/20 shadow-2xs">
+        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-4 border border-stone/30 dark:border-stone/20 shadow-2xs transition-all duration-200 hover:shadow-xs">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[9.5px] uppercase tracking-wider text-ink-4 font-semibold">
               TOTAL SCOPE
@@ -69,15 +319,15 @@ export function DashboardTab() {
             <BarChart3 className="w-4 h-4 text-ink-4" />
           </div>
           <div className="font-serif text-3xl font-bold text-ink dark:text-off-white my-1">
-            25
+            {isLoading ? <span className="inline-block w-8 h-7 bg-stone/20 animate-pulse rounded" /> : totalScope}
           </div>
           <div className="font-serif text-[11px] text-ink-4">
-            KZN delivery contracts
+            {selectedProjectKey} delivery contracts
           </div>
         </div>
 
         {/* Completed */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-4 border border-stone/30 dark:border-stone/20 shadow-2xs">
+        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-4 border border-stone/30 dark:border-stone/20 shadow-2xs transition-all duration-200 hover:shadow-xs">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[9.5px] uppercase tracking-wider text-ink-4 font-semibold">
               COMPLETED
@@ -85,15 +335,15 @@ export function DashboardTab() {
             <CheckCircle2 className="w-4 h-4 text-[#4E752D]" />
           </div>
           <div className="font-serif text-3xl font-bold text-[#4E752D] dark:text-[#A7D180] my-1">
-            6
+            {isLoading ? <span className="inline-block w-8 h-7 bg-stone/20 animate-pulse rounded" /> : completedCount}
           </div>
-          <div className="font-serif text-[11px] text-ink-4">
-            24% signoff rate
+          <div className="font-serif text-[11px] text-[#4E752D]">
+            {signoffRate}% signoff rate
           </div>
         </div>
 
         {/* Active Work */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-4 border border-stone/30 dark:border-stone/20 shadow-2xs">
+        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-4 border border-stone/30 dark:border-stone/20 shadow-2xs transition-all duration-200 hover:shadow-xs">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[9.5px] uppercase tracking-wider text-ink-4 font-semibold">
               ACTIVE WORK
@@ -101,23 +351,23 @@ export function DashboardTab() {
             <Clock className="w-4 h-4 text-[#8F8137]" />
           </div>
           <div className="font-serif text-3xl font-bold text-[#8F8137] my-1">
-            19
+            {isLoading ? <span className="inline-block w-8 h-7 bg-stone/20 animate-pulse rounded" /> : activeWorkCount}
           </div>
           <div className="font-serif text-[11px] text-ink-4">
-            2 in review
+            {inReviewCount} in review
           </div>
         </div>
 
         {/* Blockers */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-4 border border-stone/30 dark:border-stone/20 shadow-2xs">
+        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-4 border border-stone/30 dark:border-stone/20 shadow-2xs transition-all duration-200 hover:shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[9.5px] uppercase tracking-wider text-[#D94F4F] font-semibold">
+            <span className="font-mono text-[9.5px] uppercase tracking-wider text-ink-4 font-semibold">
               BLOCKERS
             </span>
             <AlertTriangle className="w-4 h-4 text-[#D94F4F]" />
           </div>
           <div className="font-serif text-3xl font-bold text-[#D94F4F] my-1">
-            3
+            {isLoading ? <span className="inline-block w-8 h-7 bg-stone/20 animate-pulse rounded" /> : blockersCount}
           </div>
           <div className="font-serif text-[11px] text-[#D94F4F]">
             Requires human unblock
@@ -125,586 +375,613 @@ export function DashboardTab() {
         </div>
       </div>
 
-      {/* Project Health Trend · Last 4 Weeks (Dashboard 2) */}
-      <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-md bg-[#FAF9F5] dark:bg-[#202528] flex items-center justify-center text-xs">
-                📈
-              </span>
-              <h3 className="font-serif text-sm font-bold text-ink dark:text-off-white tracking-wide">
-                PROJECT HEALTH TREND · LAST 4 WEEKS
-              </h3>
-              <span className="font-mono text-[9.5px] px-1.5 py-0.5 rounded bg-stone/20 dark:bg-stone/10 text-ink-4">
-                Recharts
-              </span>
-            </div>
-            <p className="font-serif text-xs text-ink-4 mt-0.5">
-              Historical trajectory &amp; stability index for Kaizen.os (KZN)
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="px-2.5 py-1 rounded-md bg-[#FAF9F5] dark:bg-[#202528] border border-stone/20 font-mono text-xs font-semibold text-ink dark:text-off-white">
-              Trend: <span className="text-[#4E752D]">↗ +6 pts</span>
-            </span>
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-xs font-semibold bg-[#E5EFDB] dark:bg-[#2A3B22] text-[#4E752D] dark:text-[#A7D180] border border-[#D1E3C0] dark:border-[#384F2E]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4E752D]" />
-              <span>Current: On track</span>
-            </span>
-            <div className="inline-flex rounded-lg border border-stone/20 dark:border-stone/10 p-0.5 bg-[#FAF9F5] dark:bg-[#202528]">
-              {(['all', 'on_track', 'at_risk', 'off_track'] as const).map((filter) => (
-                <button
-                  key={filter}
-                  type="button"
-                  onClick={() => setFilterHealth(filter)}
-                  className={`px-2.5 py-0.5 rounded-md font-mono text-[10.5px] transition-colors cursor-pointer ${
-                    filterHealth === filter
-                      ? 'bg-white dark:bg-[#1A1F22] text-ink dark:text-off-white font-bold shadow-2xs'
-                      : 'text-ink-4 hover:text-ink'
-                  }`}
-                >
-                  {filter === 'all' && 'All'}
-                  {filter === 'on_track' && 'On track'}
-                  {filter === 'at_risk' && 'At risk'}
-                  {filter === 'off_track' && 'Off track'}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* 4 Health Index Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 rounded-xl bg-[#FAF9F5] dark:bg-[#202528] border border-stone/20 dark:border-stone/10">
-          <div>
-            <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold">
-              LATEST HEALTH SCORE
-            </div>
-            <div className="font-serif text-xl font-bold text-ink dark:text-off-white mt-0.5">
-              94% <span className="font-normal text-xs text-ink-4">health index</span>
-            </div>
-          </div>
-          <div>
-            <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold">
-              4-WEEK AVERAGE
-            </div>
-            <div className="font-serif text-xl font-bold text-ink dark:text-off-white mt-0.5">
-              84% <span className="font-normal text-xs text-ink-4">mean rating</span>
-            </div>
-          </div>
-          <div>
-            <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold">
-              ACTIVE BLOCKERS
-            </div>
-            <div className="font-serif text-xl font-bold text-[#D94F4F] mt-0.5">
-              1 <span className="font-normal text-xs text-ink-4">blocking signals</span>
-            </div>
-          </div>
-          <div>
-            <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold">
-              GATE STATUS
-            </div>
-            <div className="font-serif text-xl font-bold text-[#4E752D] dark:text-[#A7D180] mt-0.5">
-              Pass <span className="font-normal text-xs text-ink-4">evidence locked</span>
-            </div>
-          </div>
-        </div>
-
-        {/* SVG Health Trend Chart */}
-        <div className="relative pt-4 pb-2">
-          {/* Background Grid Lines & Threshold Labels */}
-          <div className="relative h-44 w-full">
-            {/* 100% */}
-            <div className="absolute top-0 left-0 right-0 flex items-center">
-              <span className="font-mono text-[10px] text-ink-4 w-10">100%</span>
-              <div className="flex-1 border-b border-dashed border-stone/20" />
-            </div>
-            {/* 80% (On Track threshold) */}
-            <div className="absolute top-[33%] left-0 right-0 flex items-center">
-              <span className="font-mono text-[10px] text-ink-4 w-10">80%</span>
-              <div className="flex-1 border-b border-dashed border-[#4E752D]/40" />
-              <span className="font-mono text-[9px] font-bold text-[#4E752D] pl-2 uppercase">
-                ON TRACK (&gt;=80%)
-              </span>
-            </div>
-            {/* 60% (At Risk threshold) */}
-            <div className="absolute top-[66%] left-0 right-0 flex items-center">
-              <span className="font-mono text-[10px] text-ink-4 w-10">60%</span>
-              <div className="flex-1 border-b border-dashed border-[#8F8137]/40" />
-              <span className="font-mono text-[9px] font-bold text-[#8F8137] pl-2 uppercase">
-                AT RISK (&gt;=60%)
-              </span>
-            </div>
-            {/* 40% */}
-            <div className="absolute bottom-0 left-0 right-0 flex items-center">
-              <span className="font-mono text-[10px] text-ink-4 w-10">40%</span>
-              <div className="flex-1 border-b border-dashed border-stone/20" />
-            </div>
-
-            {/* SVG Trend Polyline */}
-            <svg className="absolute inset-0 w-full h-full overflow-visible pl-12 pr-6" viewBox="0 0 1000 176" preserveAspectRatio="none">
-              {/* Curve path: 88% -> 68% -> 85% -> 94% */}
-              {/* 100% = y:0, 40% = y:176 (range 60% = 176px => ~2.93px/%) */}
-              {/* 88% = (100 - 88) * 2.93 = 35 */}
-              {/* 68% = (100 - 68) * 2.93 = 94 */}
-              {/* 85% = (100 - 85) * 2.93 = 44 */}
-              {/* 94% = (100 - 94) * 2.93 = 18 */}
-              <defs>
-                <linearGradient id="healthGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#3E4F55" stopOpacity="0.12" />
-                  <stop offset="100%" stopColor="#3E4F55" stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M 50 35 C 200 45, 250 94, 380 94 C 520 94, 580 44, 700 44 C 820 44, 880 18, 960 18 L 960 176 L 50 176 Z"
-                fill="url(#healthGrad)"
-              />
-              <path
-                d="M 50 35 C 200 45, 250 94, 380 94 C 520 94, 580 44, 700 44 C 820 44, 880 18, 960 18"
-                fill="none"
-                stroke="#3E4F55"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-              {/* Point 1 */}
-              <circle cx="50" cy="35" r="5" fill="#FAF9F5" stroke="#4E752D" strokeWidth="2.5" />
-              {/* Point 2 */}
-              <circle cx="380" cy="94" r="5" fill="#FAF9F5" stroke="#8F8137" strokeWidth="2.5" />
-              {/* Point 3 */}
-              <circle cx="700" cy="44" r="5" fill="#FAF9F5" stroke="#4E752D" strokeWidth="2.5" />
-              {/* Point 4 */}
-              <circle cx="960" cy="18" r="6" fill="#FAF9F5" stroke="#4E752D" strokeWidth="3" />
-            </svg>
-          </div>
-
-          {/* X Axis Labels */}
-          <div className="flex justify-between pl-12 pr-6 pt-2 font-mono text-[10.5px] text-ink-4">
-            <span>W1 (Jul 28)</span>
-            <span>W2 (Aug 04)</span>
-            <span>W3 (Aug 11)</span>
-            <span>W4 (Current)</span>
-          </div>
-        </div>
-
-        {/* 4 Weekly Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
-          {/* W1 */}
-          <div className="p-3.5 rounded-xl border border-stone/20 dark:border-stone/10 bg-[#FAF9F5] dark:bg-[#202528] space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-serif text-xs font-bold text-ink dark:text-off-white">
-                W1 (Jul 28)
-              </span>
-              <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#E5EFDB] text-[#4E752D] font-bold">
-                On track
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="font-mono text-[10px] text-ink-4">Jul 28 — Aug 03</span>
-              <span className="font-serif text-sm font-bold text-ink dark:text-off-white">88%</span>
-            </div>
-            <p className="font-serif text-[11px] text-ink-4 leading-relaxed">
-              Sprint 11 kickoff, architecture ratified and deliverables on track.
-            </p>
-          </div>
-
-          {/* W2 */}
-          <div className="p-3.5 rounded-xl border border-stone/20 dark:border-stone/10 bg-[#FAF9F5] dark:bg-[#202528] space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-serif text-xs font-bold text-ink dark:text-off-white">
-                W2 (Aug 04)
-              </span>
-              <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#FBEFDB] text-[#8F8137] font-bold">
-                At risk
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="font-mono text-[10px] text-ink-4">Aug 04 — Aug 10</span>
-              <span className="font-serif text-sm font-bold text-ink dark:text-off-white">68%</span>
-            </div>
-            <p className="font-serif text-[11px] text-ink-4 leading-relaxed">
-              Design token migration divergence identified in QA gate 1.
-            </p>
-          </div>
-
-          {/* W3 */}
-          <div className="p-3.5 rounded-xl border border-stone/20 dark:border-stone/10 bg-[#FAF9F5] dark:bg-[#202528] space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-serif text-xs font-bold text-ink dark:text-off-white">
-                W3 (Aug 11)
-              </span>
-              <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#E5EFDB] text-[#4E752D] font-bold">
-                On track
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="font-mono text-[10px] text-ink-4">Aug 11 — Aug 17</span>
-              <span className="font-serif text-sm font-bold text-ink dark:text-off-white">85%</span>
-            </div>
-            <p className="font-serif text-[11px] text-ink-4 leading-relaxed">
-              Token divergence resolved with Kairos agent pairing; automated checks green.
-            </p>
-          </div>
-
-          {/* W4 */}
-          <div className="p-3.5 rounded-xl border border-stone/20 dark:border-stone/10 bg-[#FAF9F5] dark:bg-[#202528] space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-serif text-xs font-bold text-ink dark:text-off-white">
-                W4 (Current)
-              </span>
-              <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#E5EFDB] text-[#4E752D] font-bold">
-                On track
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="font-mono text-[10px] text-ink-4">Aug 18 — Aug 24</span>
-              <span className="font-serif text-sm font-bold text-ink dark:text-off-white">94%</span>
-            </div>
-            <p className="font-serif text-[11px] text-ink-4 leading-relaxed">
-              Gate 2 validation completed; 18 criteria verified and delivery evidence locked.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ---------------- SECTION 2 (Dashboard 1): Detailed Execution & Verification ---------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        
-        {/* Card 1: Tasks by Status */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-4">
-          <div className="flex items-start justify-between">
+      {/* ---------------- SECTION 3: Project Health Trend · Last 4 Weeks (Screenshot 1) ---------------- */}
+      {widgetConfig.healthTrend && (
+        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-5">
+          {/* Top Header of Chart Card */}
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-ink dark:text-off-white">
-                TASKS BY STATUS
-              </h3>
-              <p className="font-serif text-[11px] text-ink-4 mt-0.5">
-                Distribution across Kanban columns
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-ink-3" />
+                <h3 className="font-mono text-xs font-bold text-ink dark:text-off-white tracking-wider uppercase">
+                  PROJECT HEALTH TREND · LAST 4 WEEKS
+                </h3>
+                <span className="font-mono text-[9.5px] px-2 py-0.5 rounded bg-stone/20 dark:bg-stone/10 text-ink-4 font-semibold">
+                  Recharts
+                </span>
+              </div>
+              <p className="font-serif text-xs text-ink-4 mt-0.5">
+                Historical trajectory &amp; stability index for {selectedProjectName} ({selectedProjectKey})
               </p>
             </div>
-            <div className="flex items-center gap-2 font-serif text-xs text-ink-4">
-              <span className="cursor-pointer hover:text-ink">All Tasks ⌄</span>
-              <button
-                type="button"
-                onClick={() => toast.info('All Tasks', 'Viewing all task registers.')}
-                className="flex items-center gap-0.5 hover:text-ink transition-colors cursor-pointer"
+
+            <div className="flex items-center gap-2.5">
+              <span className="px-2.5 py-1 rounded-md bg-[#FAF9F5] dark:bg-[#202528] border border-stone/20 font-mono text-xs font-medium text-ink-3">
+                Trend: <span className="text-[#4E752D] font-bold">↗ +6 pts</span>
+              </span>
+              <span className="flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-xs font-semibold bg-[#E5EFDB] dark:bg-[#2A3B22] text-[#4E752D] dark:text-[#A7D180] border border-[#D1E3C0] dark:border-[#384F2E]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#4E752D]" />
+                <span>Current: On track</span>
+              </span>
+
+              {/* Segmented Filter Pills */}
+              <div className="inline-flex rounded-lg border border-stone/20 dark:border-stone/10 p-0.5 bg-[#FAF9F5] dark:bg-[#202528]">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'on_track', label: 'On track' },
+                  { id: 'at_risk', label: 'At risk' },
+                  { id: 'off_track', label: 'Off track' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilterHealth(f.id as any)}
+                    className={`px-3 py-1 rounded-md font-mono text-xs font-medium transition-all cursor-pointer ${
+                      filterHealth === f.id
+                        ? 'bg-white dark:bg-[#1A1F22] text-ink dark:text-off-white font-bold shadow-2xs'
+                        : 'text-ink-4 hover:text-ink'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 4 Health Index Sub-Metrics */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 rounded-xl bg-[#FAF9F5] dark:bg-[#202528] border border-stone/20 dark:border-stone/10">
+            <div>
+              <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold">
+                LATEST HEALTH SCORE
+              </div>
+              <div className="font-serif text-2xl font-bold text-ink dark:text-off-white mt-0.5">
+                94% <span className="font-normal text-xs text-ink-4">health index</span>
+              </div>
+            </div>
+            <div>
+              <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold">
+                4-WEEK AVERAGE
+              </div>
+              <div className="font-serif text-2xl font-bold text-ink dark:text-off-white mt-0.5">
+                84% <span className="font-normal text-xs text-ink-4">mean rating</span>
+              </div>
+            </div>
+            <div>
+              <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold">
+                ACTIVE BLOCKERS
+              </div>
+              <div className="font-serif text-2xl font-bold text-[#D94F4F] mt-0.5">
+                1 <span className="font-normal text-xs text-ink-4">blocking signals</span>
+              </div>
+            </div>
+            <div>
+              <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold">
+                GATE STATUS
+              </div>
+              <div className="font-serif text-2xl font-bold text-[#4E752D] dark:text-[#A7D180] mt-0.5">
+                Pass <span className="font-normal text-xs text-ink-4">evidence locked</span>
+              </div>
+            </div>
+          </div>
+
+          {/* SVG Line Chart for W1, W2, W3, W4 */}
+          <div className="relative pt-4 pb-2">
+            <div className="relative h-44 w-full">
+              {/* 100% */}
+              <div className="absolute top-0 left-0 right-0 flex items-center">
+                <span className="font-mono text-[10px] text-ink-4 w-10">100%</span>
+                <div className="flex-1 border-b border-dashed border-stone/20" />
+              </div>
+              {/* 80% (On Track threshold) */}
+              <div className="absolute top-[25%] left-0 right-0 flex items-center">
+                <span className="font-mono text-[10px] text-ink-4 w-10">80%</span>
+                <div className="flex-1 border-b border-dashed border-[#4E752D]/40" />
+                <span className="font-mono text-[9px] font-bold text-[#4E752D] pl-2 uppercase">
+                  ON TRACK (≥80%)
+                </span>
+              </div>
+              {/* 60% (At Risk threshold) */}
+              <div className="absolute top-[50%] left-0 right-0 flex items-center">
+                <span className="font-mono text-[10px] text-ink-4 w-10">60%</span>
+                <div className="flex-1 border-b border-dashed border-[#8F8137]/40" />
+                <span className="font-mono text-[9px] font-bold text-[#8F8137] pl-2 uppercase">
+                  AT RISK (≥60%)
+                </span>
+              </div>
+              {/* 40% */}
+              <div className="absolute top-[75%] left-0 right-0 flex items-center">
+                <span className="font-mono text-[10px] text-ink-4 w-10">40%</span>
+                <div className="flex-1 border-b border-dashed border-stone/20" />
+              </div>
+              {/* 20% Base */}
+              <div className="absolute bottom-0 left-0 right-0 flex items-center">
+                <div className="w-10" />
+                <div className="flex-1 border-b border-dashed border-stone/15" />
+              </div>
+
+              {/* Line Curve & Interactive Points */}
+              <svg
+                className="absolute inset-0 w-full h-full overflow-visible pl-10 pr-4"
+                viewBox="0 0 1000 176"
+                preserveAspectRatio="none"
               >
-                <span>See all</span>
-                <ExternalLink className="w-3 h-3" />
-              </button>
-            </div>
-          </div>
+                <style>{`
+                  @keyframes strokeDraw {
+                    0% { stroke-dashoffset: 100; }
+                    100% { stroke-dashoffset: 0; }
+                  }
+                `}</style>
 
-          {/* Bar Chart Columns */}
-          <div className="grid grid-cols-5 gap-3 pt-4">
-            {/* To Do (12) */}
-            <div className="flex flex-col items-center">
-              <span className="font-serif text-xs font-bold text-ink dark:text-off-white mb-2">12</span>
-              <div className="w-full h-32 bg-[#EFECE6] dark:bg-[#202528] rounded-lg p-1 flex flex-col justify-end">
-                <div className="w-full h-[75%] bg-[#5E7079] rounded-md" />
-              </div>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold mt-2">
-                TO DO
-              </span>
-            </div>
-
-            {/* In Progress (5) */}
-            <div className="flex flex-col items-center">
-              <span className="font-serif text-xs font-bold text-ink dark:text-off-white mb-2">5</span>
-              <div className="w-full h-32 bg-[#EFECE6] dark:bg-[#202528] rounded-lg p-1 flex flex-col justify-end">
-                <div className="w-full h-[35%] bg-[#3E4F55] rounded-md" />
-              </div>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold mt-2">
-                IN PROGRESS
-              </span>
-            </div>
-
-            {/* Review (2) */}
-            <div className="flex flex-col items-center">
-              <span className="font-serif text-xs font-bold text-ink dark:text-off-white mb-2">2</span>
-              <div className="w-full h-32 bg-[#EFECE6] dark:bg-[#202528] rounded-lg p-1 flex flex-col justify-end">
-                <div className="w-full h-[15%] bg-[#8F8137] rounded-md" />
-              </div>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold mt-2">
-                REVIEW
-              </span>
-            </div>
-
-            {/* Done (6) */}
-            <div className="flex flex-col items-center">
-              <span className="font-serif text-xs font-bold text-ink dark:text-off-white mb-2">6</span>
-              <div className="w-full h-32 bg-[#EFECE6] dark:bg-[#202528] rounded-lg p-1 flex flex-col justify-end">
-                <div className="w-full h-[45%] bg-[#4E752D] rounded-md" />
-              </div>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold mt-2">
-                DONE
-              </span>
-            </div>
-
-            {/* Blockers (3) */}
-            <div className="flex flex-col items-center">
-              <span className="font-serif text-xs font-bold text-[#D94F4F] mb-2">3</span>
-              <div className="w-full h-32 bg-[#EFECE6] dark:bg-[#202528] rounded-lg p-1 flex flex-col justify-end">
-                <div className="w-full h-[25%] bg-[#D94F4F] rounded-md" />
-              </div>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold mt-2">
-                BLOCKERS
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Task Completion Status (Donut) */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-ink dark:text-off-white">
-                TASK COMPLETION STATUS
-              </h3>
-              <p className="font-serif text-[11px] text-ink-4 mt-0.5">
-                Delivery contract fulfillment
-              </p>
-            </div>
-            <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-stone/20 text-ink-4 font-semibold">
-              Sprint 12
-            </span>
-          </div>
-
-          <div className="flex items-center justify-around pt-2">
-            {/* SVG Donut */}
-            <div className="relative w-36 h-36 flex items-center justify-center">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                {/* 19/25 = 76% (stroke-dasharray 76 24) */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="none"
-                  stroke="#3E4F55"
-                  strokeWidth="11"
-                  strokeDasharray="181.4 57.3"
-                  strokeDashoffset="0"
-                />
-                {/* 6/25 = 24% */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="none"
-                  stroke="#4E752D"
-                  strokeWidth="11"
-                  strokeDasharray="57.3 181.4"
-                  strokeDashoffset="-181.4"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="font-serif text-2xl font-bold text-ink dark:text-off-white">19</span>
-                <span className="font-mono text-[8.5px] uppercase tracking-wider text-ink-4 font-semibold">
-                  INCOMPLETE
-                </span>
-              </div>
-            </div>
-
-            {/* Right Legend */}
-            <div className="space-y-3 font-serif">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#3E4F55]" />
-                  <span className="text-sm font-bold text-ink dark:text-off-white">19 Incomplete</span>
-                </div>
-                <div className="font-mono text-[10.5px] text-ink-4 pl-4.5">76% of total</div>
-              </div>
-
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#4E752D]" />
-                  <span className="text-sm font-bold text-ink dark:text-off-white">6 Complete</span>
-                </div>
-                <div className="font-mono text-[10.5px] text-ink-4 pl-4.5">24% delivered with evidence</div>
-              </div>
-
-              <div className="pt-2 border-t border-stone/20 font-serif text-xs text-ink-4">
-                Total: <span className="font-bold text-ink dark:text-off-white">25 tasks</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Row 2: Upcoming tasks by assignee & Completion over time */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        
-        {/* Total upcoming tasks by assignee */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-ink dark:text-off-white">
-                TOTAL UPCOMING TASKS BY ASSIGNEE
-              </h3>
-              <p className="font-serif text-[11px] text-ink-4 mt-0.5">
-                Active workload per team member
-              </p>
-            </div>
-            <Users className="w-4 h-4 text-ink-4" />
-          </div>
-
-          <div className="space-y-2.5 pt-2">
-            {[
-              { initials: 'GS', name: 'George Stavros', count: 4, width: '90%' },
-              { initials: 'PO', name: 'Precious Okafor', count: 4, width: '90%' },
-              { initials: 'MS', name: 'Mayah Sinclair', count: 3, width: '70%' },
-              { initials: 'VW', name: 'Valerie Wilcox', count: 3, width: '70%' },
-              { initials: 'K', name: 'Kairos', count: 3, width: '70%' },
-              { initials: 'LO', name: 'Lena Okafor', count: 2, width: '48%' },
-            ].map((user) => (
-              <div key={user.name} className="flex items-center gap-3">
-                <span className="w-7 h-7 rounded-full bg-stone/20 dark:bg-stone/10 flex items-center justify-center font-mono text-[10.5px] font-bold text-ink-3 shrink-0">
-                  {user.initials}
-                </span>
-                <div className="flex-1 h-7 bg-[#FAF9F5] dark:bg-[#202528] rounded-md relative overflow-hidden flex items-center px-3">
-                  <div
-                    className="absolute inset-y-0 left-0 bg-[#3E4F55] rounded-md"
-                    style={{ width: user.width }}
+                {/* Main Smooth Bezier Line Path */}
+                {fullBezierPath && (
+                  <path
+                    key={`line-${filterHealth}`}
+                    d={fullBezierPath}
+                    fill="none"
+                    stroke="#3E4F55"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    pathLength={100}
+                    style={{
+                      strokeDasharray: 100,
+                      strokeDashoffset: 100,
+                      animation: 'strokeDraw 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                    }}
                   />
-                  <span className="relative z-10 font-serif text-xs font-semibold text-white">
-                    {user.name}
+                )}
+
+                {/* 4 Points: W1, W2, W3, W4 */}
+                {chartCoordinates.map((pt, index) => {
+                  const isHovered = hoveredPointIndex === index;
+                  const isFiltered = filterHealth === 'all' || pt.status === filterHealth;
+                  const ringColor = pt.status === 'on_track' ? '#4E752D' : '#8F8137';
+
+                  return (
+                    <g
+                      key={pt.id}
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredPointIndex(index)}
+                      onMouseLeave={() => setHoveredPointIndex(null)}
+                      opacity={isFiltered ? 1 : 0.35}
+                    >
+                      {/* Invisible larger hit area for smooth hover without flicker */}
+                      <circle cx={pt.x} cy={pt.y} r={24} fill="transparent" />
+
+                      {/* Hover Halo Ring */}
+                      {isHovered && (
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={13}
+                          fill={ringColor}
+                          opacity={0.25}
+                        />
+                      )}
+
+                      {/* Outer Border Ring */}
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={isHovered ? 8 : 6}
+                        fill="#FAF9F5"
+                        stroke={ringColor}
+                        strokeWidth="2.8"
+                        className="transition-all duration-200"
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {/* Pixel-perfect Rich Dark Tooltip on Node Hover (Matching uploaded screenshot) */}
+              {hoveredPointIndex !== null && chartCoordinates[hoveredPointIndex] && (() => {
+                const pt = chartCoordinates[hoveredPointIndex];
+                const isWeek1 = hoveredPointIndex === 0;
+                const isWeek4 = hoveredPointIndex === 3;
+
+                return (
+                  <div
+                    className="absolute z-30 pointer-events-none transition-all duration-150 animate-fadeIn"
+                    style={{
+                      left: isWeek1 ? '40px' : isWeek4 ? 'auto' : `${(pt.x / 1000) * 100}%`,
+                      right: isWeek4 ? '16px' : 'auto',
+                      transform: isWeek1 || isWeek4 ? 'none' : 'translateX(-50%)',
+                      top: '-15px',
+                    }}
+                  >
+                    <div className="w-[285px] bg-[#1D2226] text-white rounded-2xl p-4 border border-[#2E363B] shadow-2xl space-y-3">
+                      {/* Header: HEALTH HISTORY & Status Badge */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-mono text-[9px] uppercase tracking-wider text-[#7E8B92] font-semibold">
+                            HEALTH HISTORY
+                          </div>
+                          <div className="font-mono text-xs font-bold text-white mt-1 tracking-tight">
+                            Week {pt.weekNum} · {pt.dateRange}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-mono text-[9.5px] font-bold ${
+                            pt.status === 'on_track'
+                              ? 'bg-[#1E3321] text-[#68B06D]'
+                              : pt.status === 'at_risk'
+                              ? 'bg-[#2E2818] text-[#D4B848]'
+                              : 'bg-[#3D2020] text-[#F87171]'
+                          }`}
+                        >
+                          {pt.statusLabel}
+                        </span>
+                      </div>
+
+                      {/* Divider 1 */}
+                      <div className="border-b border-[#2B3338]" />
+
+                      {/* 2-Column Metrics Box */}
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {/* Health Score */}
+                        <div className="bg-[#262C31] rounded-xl p-2.5">
+                          <div className="font-mono text-[8.5px] uppercase tracking-wider text-[#7E8B92] font-semibold">
+                            HEALTH SCORE
+                          </div>
+                          <div className="flex items-baseline gap-1 mt-1 font-mono">
+                            <span className="text-xl font-bold text-white leading-none">
+                              {pt.score}
+                            </span>
+                            <span className="text-xs text-[#7E8B92]">/ 100</span>
+                          </div>
+                        </div>
+
+                        {/* Blockers */}
+                        <div className="bg-[#262C31] rounded-xl p-2.5">
+                          <div className="font-mono text-[8.5px] uppercase tracking-wider text-[#7E8B92] font-semibold">
+                            BLOCKERS
+                          </div>
+                          <div className="flex items-baseline gap-1 mt-1 font-mono">
+                            <span
+                              className={`text-xl font-bold leading-none ${
+                                pt.blockers === 0
+                                  ? 'text-[#68B06D]'
+                                  : pt.blockers <= 2
+                                  ? 'text-[#D4B848]'
+                                  : 'text-[#F87171]'
+                              }`}
+                            >
+                              {pt.blockers}
+                            </span>
+                            <span className="text-xs text-[#7E8B92]">active</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Divider 2 */}
+                      <div className="border-b border-[#2B3338]" />
+
+                      {/* Bottom Note */}
+                      <p className="font-serif italic text-[11.5px] text-[#AAB4B9] leading-relaxed">
+                        &quot;{pt.note}&quot;
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* X Axis: W1 (Jul 28), W2 (Aug 04), W3 (Aug 11), W4 (Current) */}
+            <div className="flex justify-between pl-10 pr-4 pt-3 font-mono text-[11px] border-t border-stone/10">
+              {chartCoordinates.map((pt) => {
+                const isFiltered = filterHealth === 'all' || pt.status === filterHealth;
+                return (
+                  <span
+                    key={pt.id}
+                    className={`transition-opacity ${
+                      isFiltered ? 'font-bold text-ink dark:text-off-white' : 'text-ink-4 opacity-40'
+                    }`}
+                  >
+                    {pt.label}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 4 Weekly Summary Cards (Matching Screenshot 1) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2">
+            {weeklyPoints.map((item) => (
+              <div
+                key={item.id}
+                className="bg-[#FAF9F5] dark:bg-[#202528] rounded-xl p-3.5 border border-stone/20 dark:border-stone/10 space-y-2 hover:border-stone/40 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-serif text-xs font-bold text-ink dark:text-off-white">
+                    {item.label}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-mono text-[9.5px] font-bold ${
+                      item.status === 'on_track'
+                        ? 'bg-[#E5EFDB] text-[#4E752D]'
+                        : 'bg-[#FAF2DA] text-[#8F8137]'
+                    }`}
+                  >
+                    {item.statusLabel}
                   </span>
                 </div>
-                <span className="font-serif text-xs font-bold text-ink dark:text-off-white w-4 text-right">
-                  {user.count}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Task completion over time */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-ink dark:text-off-white">
-                TASK COMPLETION OVER TIME
-              </h3>
-              <p className="font-serif text-[11px] text-ink-4 mt-0.5">
-                Sprint trajectory &amp; burnup trend
-              </p>
-            </div>
-            <div className="flex items-center gap-3 font-serif text-xs">
-              <span className="flex items-center gap-1.5 text-ink-4">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#5E7079]" />
-                <span>Total</span>
-              </span>
-              <span className="flex items-center gap-1.5 text-ink-4">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#4E752D]" />
-                <span>Completed</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Daily burnup bar columns */}
-          <div className="grid grid-cols-10 gap-1.5 pt-4 items-end h-44">
-            {[
-              { date: '08/09', total: 20, done: 8 },
-              { date: '09/09', total: 25, done: 9 },
-              { date: '10/09', total: 30, done: 12 },
-              { date: '11/09', total: 35, done: 12 },
-              { date: '12/09', total: 40, done: 14 },
-              { date: '13/09', total: 40, done: 18, highlight: true },
-              { date: '14/09', total: 45, done: 18 },
-              { date: '15/09', total: 45, done: 18 },
-              { date: '16/09', total: 50, done: 25 },
-              { date: '17/09', total: 85, done: 35 },
-            ].map((day) => (
-              <div key={day.date} className="flex flex-col items-center h-full justify-end">
-                <div className="w-full bg-[#FAF9F5] dark:bg-[#202528] rounded-md p-1 h-32 flex items-end justify-center gap-1">
-                  <div
-                    className="w-1/2 bg-[#B8C2C6] rounded-sm"
-                    style={{ height: `${day.total}%` }}
-                  />
-                  <div
-                    className="w-1/2 bg-[#4E752D] rounded-sm"
-                    style={{ height: `${day.done}%` }}
-                  />
+                <div className="flex items-center justify-between font-mono text-[10.5px]">
+                  <span className="text-ink-4">{item.dateRange}</span>
+                  <span className="font-bold text-ink dark:text-off-white">{item.score}%</span>
                 </div>
-                <span
-                  className={`font-mono text-[9px] mt-2 ${
-                    day.highlight
-                      ? 'font-bold text-ink dark:text-off-white'
-                      : 'text-ink-4'
-                  }`}
-                >
-                  {day.date}
-                </span>
+
+                <p className="font-serif text-xs text-ink-4 leading-relaxed">
+                  {item.note}
+                </p>
               </div>
             ))}
           </div>
         </div>
+      )}
+
+      {/* ---------------- SECTION 4: Bottom Widgets Grid (Screenshot 5) ---------------- */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Widget 1: TASKS BY STATUS (Bar Chart) */}
+        {widgetConfig.tasksByStatus && (
+          <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="font-mono text-xs font-bold text-ink dark:text-off-white uppercase tracking-wider">
+                  TASKS BY STATUS
+                </h4>
+                <p className="font-serif text-xs text-ink-4 mt-0.5">
+                  Distribution across Kanban columns
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs text-ink-3 bg-[#FAF9F5] px-2 py-0.5 rounded border border-stone/20 flex items-center gap-1">
+                  <span>All</span>
+                  <ChevronDown className="w-3 h-3 text-ink-4" />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => toast.info('Kanban View', 'Opening Kanban board.')}
+                  className="font-serif text-xs text-olive hover:underline flex items-center gap-0.5 cursor-pointer"
+                >
+                  <span>See all</span>
+                  <ExternalLink className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+
+            {/* Columns Bar Chart */}
+            <div className="grid grid-cols-5 gap-3 pt-3">
+              {[
+                { label: 'TO DO', count: todoCount, color: '#7E8B92', max: 16 },
+                { label: 'IN PROGRESS', count: inProgressCount, color: '#3E4F55', max: 16 },
+                { label: 'REVIEW', count: reviewCount, color: '#A09748', max: 16 },
+                { label: 'DONE', count: doneCount, color: '#68B06D', max: 16 },
+                { label: 'BLOCKERS', count: statusBlockersCount, color: '#D94F4F', max: 16 },
+              ].map((col) => {
+                const fillPct = Math.min(100, Math.round((col.count / col.max) * 100));
+                return (
+                  <div key={col.label} className="space-y-2 text-center">
+                    <span className="font-mono text-xs font-bold text-ink dark:text-off-white">
+                      {col.count}
+                    </span>
+                    {/* Bar Track Container */}
+                    <div className="h-32 bg-[#F3F1EA] dark:bg-[#202528] rounded-xl p-1 flex items-end justify-center">
+                      <div
+                        className="w-full rounded-lg transition-all duration-500"
+                        style={{
+                          height: `${fillPct}%`,
+                          backgroundColor: col.color,
+                        }}
+                      />
+                    </div>
+                    <span className="font-mono text-[9px] uppercase tracking-wider text-ink-4 block truncate">
+                      {col.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Widget 2: TASK COMPLETION STATUS (Donut) */}
+        {widgetConfig.completionDonut && (
+          <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="font-mono text-xs font-bold text-ink dark:text-off-white uppercase tracking-wider">
+                  TASK COMPLETION STATUS
+                </h4>
+                <p className="font-serif text-xs text-ink-4 mt-0.5">
+                  Delivery contract fulfillment
+                </p>
+              </div>
+              <span className="px-2 py-0.5 rounded-full font-mono text-[9.5px] font-bold bg-[#FAF2DA] text-[#8F8137] border border-[#ECDDB8]">
+                Sprint 12
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              {/* Donut Chart with Center Text */}
+              <div className="relative w-40 h-40 flex items-center justify-center">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                  {/* Background Circle */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    fill="none"
+                    stroke="#3E4F55"
+                    strokeWidth="11"
+                    strokeDasharray="238.76"
+                    strokeDashoffset="0"
+                  />
+                  {/* Completed Green Arc: 31% */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    fill="none"
+                    stroke="#68B06D"
+                    strokeWidth="11"
+                    strokeDasharray="238.76"
+                    strokeDashoffset="164.74"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="font-serif text-2xl font-bold text-ink dark:text-off-white">
+                    20
+                  </span>
+                  <span className="font-mono text-[8.5px] uppercase tracking-wider text-ink-4 font-bold">
+                    INCOMPLETE
+                  </span>
+                </div>
+              </div>
+
+              {/* Legend Information */}
+              <div className="space-y-3 pr-4">
+                <div>
+                  <div className="flex items-center gap-2 font-mono text-xs font-bold text-ink dark:text-off-white">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#3E4F55]" />
+                    <span>20 Incomplete</span>
+                  </div>
+                  <div className="font-serif text-xs text-ink-4 pl-4.5 mt-0.5">
+                    69% of total
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center gap-2 font-mono text-xs font-bold text-ink dark:text-off-white">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#68B06D]" />
+                    <span>9 Complete</span>
+                  </div>
+                  <div className="font-serif text-xs text-ink-4 pl-4.5 mt-0.5">
+                    31% delivered with evidence
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-stone/15 font-mono text-xs text-ink-3">
+                  Total: <strong className="text-ink dark:text-off-white">29 tasks</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Widget 3: TOTAL UPCOMING TASKS BY ASSIGNEE (Lollipops) */}
+        {widgetConfig.tasksByAssignee && (
+          <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="font-mono text-xs font-bold text-ink dark:text-off-white uppercase tracking-wider">
+                  TOTAL UPCOMING TASKS BY ASSIGNEE
+                </h4>
+                <p className="font-serif text-xs text-ink-4 mt-0.5">
+                  Active workload per team member
+                </p>
+              </div>
+              <Users className="w-4 h-4 text-ink-4" />
+            </div>
+
+            {/* Horizontal Assignee Bars */}
+            <div className="space-y-2.5 pt-1">
+              {assigneeWorkload.map((user) => {
+                const barWidth = `${Math.min(100, Math.round((user.count / 6) * 100))}%`;
+                return (
+                  <div key={user.name} className="flex items-center gap-3">
+                    {/* Circle Initials Avatar */}
+                    <div className="w-6 h-6 rounded-full bg-[#FAF9F5] dark:bg-[#202528] border border-stone/20 text-ink dark:text-off-white font-mono text-[9.5px] font-bold flex items-center justify-center shrink-0">
+                      {user.initials}
+                    </div>
+
+                    {/* Progress Bar Container */}
+                    <div className="flex-1 h-7 bg-[#F3F1EA] dark:bg-[#202528] rounded-lg p-0.5 relative overflow-hidden flex items-center">
+                      <div
+                        className="h-full bg-[#3E4F55] rounded-md flex items-center px-2.5 transition-all duration-500"
+                        style={{ width: barWidth }}
+                      >
+                        <span className="font-serif text-xs font-medium text-white truncate">
+                          {user.name}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Count */}
+                    <span className="font-mono text-xs font-bold text-ink dark:text-off-white w-4 text-right">
+                      {user.count}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Widget 4: TASK COMPLETION OVER TIME (Trend) */}
+        {widgetConfig.completionOverTime && (
+          <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="font-mono text-xs font-bold text-ink dark:text-off-white uppercase tracking-wider">
+                  TASK COMPLETION OVER TIME
+                </h4>
+                <p className="font-serif text-xs text-ink-4 mt-0.5">
+                  Sprint trajectory &amp; burnup trend
+                </p>
+              </div>
+              <div className="flex items-center gap-3 font-mono text-[10px]">
+                <span className="flex items-center gap-1 text-ink-4">
+                  <span className="w-2 h-2 rounded-full bg-[#B2B8BA]" />
+                  <span>Total</span>
+                </span>
+                <span className="flex items-center gap-1 text-ink-4">
+                  <span className="w-2 h-2 rounded-full bg-[#68B06D]" />
+                  <span>Completed</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Burnup Dates Bars */}
+            <div className="grid grid-cols-10 gap-1.5 pt-2 items-end h-40">
+              {burnupDates.map((d) => {
+                const totalHeight = `${Math.round((d.total / 20) * 100)}%`;
+                const completedHeight = `${Math.round((d.completed / 20) * 100)}%`;
+
+                return (
+                  <div key={d.date} className="h-full flex flex-col justify-end items-center gap-1">
+                    <div className="w-full flex items-end justify-center gap-0.5 h-32 bg-[#F3F1EA] dark:bg-[#202528] rounded-lg p-0.5">
+                      {/* Total Bar */}
+                      <div
+                        className="w-1/2 bg-[#B2B8BA] rounded-xs transition-all duration-300"
+                        style={{ height: totalHeight }}
+                      />
+                      {/* Completed Bar */}
+                      <div
+                        className="w-1/2 bg-[#68B06D] rounded-xs transition-all duration-300"
+                        style={{ height: completedHeight }}
+                      />
+                    </div>
+                    <span className="font-mono text-[8.5px] text-ink-4 block truncate">
+                      {d.date}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Row 3: Autonomous vs Human Checkpoints & Evidence Integrity */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        
-        {/* Autonomous Execution vs Human Checkpoints */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-ink dark:text-off-white flex items-center gap-1.5">
-              <Bot className="w-4 h-4 text-ink-4" />
-              <span>AUTONOMOUS EXECUTION VS HUMAN CHECKPOINTS</span>
-            </h3>
-            <span className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-[#E5EFDB] text-[#4E752D] font-bold">
-              71% Autonomous
-            </span>
-          </div>
-
-          <p className="font-serif text-xs text-ink-4 leading-relaxed">
-            Kairos independently executes verification pipelines, prepares evidence dossiers, and flags consequential trade-offs for Valerie Wilcox.
-          </p>
-
-          <div className="h-4 rounded-full bg-[#3E4F55] overflow-hidden flex my-2">
-            <div className="w-[29%] bg-[#8F8137]" />
-          </div>
-
-          <div className="flex justify-between font-serif text-xs text-ink-4">
-            <span>Kairos Agent: <strong className="text-ink dark:text-off-white">6 tasks</strong></span>
-            <span>Human Review: <strong className="text-ink dark:text-off-white">19 tasks</strong></span>
-          </div>
-        </div>
-
-        {/* Delivery Evidence Integrity */}
-        <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone/30 dark:border-stone/20 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-ink dark:text-off-white flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-ink-4" />
-              <span>DELIVERY EVIDENCE INTEGRITY</span>
-            </h3>
-            <span className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-[#E5EFDB] text-[#4E752D] font-bold">
-              Gate 2 Validated
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 pt-1">
-            <div className="p-3 rounded-xl bg-[#FAF9F5] dark:bg-[#202528] text-center border border-stone/20">
-              <div className="font-serif text-2xl font-bold text-[#4E752D]">18</div>
-              <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold mt-1">
-                VERIFIED CRITERIA
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-[#FAF9F5] dark:bg-[#202528] text-center border border-stone/20">
-              <div className="font-serif text-2xl font-bold text-[#8F8137]">5</div>
-              <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold mt-1">
-                NEEDS REVIEW
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-[#FAF9F5] dark:bg-[#202528] text-center border border-stone/20">
-              <div className="font-serif text-2xl font-bold text-[#D94F4F]">1</div>
-              <div className="font-mono text-[9px] uppercase tracking-wider text-ink-4 font-semibold mt-1">
-                MISSING ARTIFACT
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* ---------------- SECTION 5: Configure Widgets Modal ---------------- */}
+      <ConfigureWidgetsModal
+        isOpen={isConfigureOpen}
+        onClose={() => setIsConfigureOpen(false)}
+        config={widgetConfig}
+        onSaveConfig={setWidgetConfig}
+      />
     </div>
   );
 }

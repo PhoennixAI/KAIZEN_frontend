@@ -7,11 +7,22 @@ import {
   Columns2
 } from 'lucide-react';
 
+export interface DeliveryMetrics {
+  needsDecision: number;
+  blocked: number;
+  working: number;
+  completed: number;
+}
+
 interface DeliveryMetricsBarProps {
   isCompact: boolean;
   onToggleCompact: () => void;
   isWideBoard: boolean;
   onToggleWideBoard: () => void;
+  projectKey?: string;
+  projectName?: string;
+  sprintName?: string;
+  metrics?: DeliveryMetrics;
 }
 
 export function DeliveryMetricsBar({
@@ -19,7 +30,18 @@ export function DeliveryMetricsBar({
   onToggleCompact,
   isWideBoard,
   onToggleWideBoard,
+  projectKey = 'KZN',
+  projectName = 'Kaizen.os',
+  sprintName = 'Sprint 12',
+  metrics,
 }: DeliveryMetricsBarProps) {
+  const displayMetrics: DeliveryMetrics = metrics || {
+    needsDecision: 3,
+    blocked: 2,
+    working: 7,
+    completed: 6,
+  };
+
   return (
     <div
       className={`px-6 transition-all duration-300 select-none shrink-0 ${
@@ -33,14 +55,14 @@ export function DeliveryMetricsBar({
         <div>
           {/* Breadcrumb line */}
           <div className="font-mono text-[10.5px] uppercase tracking-widest text-ink-4 font-semibold mb-1">
-            KZN · KANBAN BOARD · SPRINT 12
+            {projectKey.toUpperCase()} · KANBAN BOARD · {sprintName.toUpperCase()}
           </div>
 
           {/* Collapsible Banner Title & Subtitle */}
           {!isCompact && (
             <div className="space-y-1 animate-fadeIn">
               <h1 className="font-serif text-2xl font-bold text-ink dark:text-off-white tracking-tight">
-                Delivery, with the next decision already prepared.
+                {projectName} Delivery, with the next decision already prepared.
               </h1>
               <p className="font-serif text-xs text-ink-4 max-w-3xl leading-relaxed">
                 Kairos is monitoring progress, capacity, evidence, and blockers. You decide what is consequential; the system handles coordination.
@@ -102,10 +124,12 @@ export function DeliveryMetricsBar({
               Needs your decision
             </div>
             <div className="font-serif text-3xl font-bold text-ink dark:text-off-white my-1">
-              3
+              {displayMetrics.needsDecision}
             </div>
             <div className="font-serif text-xs text-ink-4">
-              approval · scope · trade-off
+              {displayMetrics.needsDecision > 0
+                ? `${displayMetrics.needsDecision} awaiting review & approval`
+                : 'approval · scope · trade-off'}
             </div>
           </div>
 
@@ -115,10 +139,12 @@ export function DeliveryMetricsBar({
               Blocked
             </div>
             <div className="font-serif text-3xl font-bold text-[#D94F4F] my-1">
-              2
+              {displayMetrics.blocked}
             </div>
             <div className="font-serif text-xs text-ink-4">
-              1 dependency · 1 permission
+              {displayMetrics.blocked > 0
+                ? `${displayMetrics.blocked} critical blocker${displayMetrics.blocked > 1 ? 's' : ''} flagged`
+                : 'Zero active blockers'}
             </div>
           </div>
 
@@ -128,10 +154,12 @@ export function DeliveryMetricsBar({
               Kairos is working
             </div>
             <div className="font-serif text-3xl font-bold text-ink dark:text-off-white my-1">
-              7
+              {displayMetrics.working}
             </div>
             <div className="font-serif text-xs text-ink-4">
-              4 safe · 3 awaiting evidence
+              {displayMetrics.working > 0
+                ? `${displayMetrics.working} active initiatives in progress`
+                : '4 safe · 3 awaiting evidence'}
             </div>
           </div>
 
@@ -141,10 +169,12 @@ export function DeliveryMetricsBar({
               Completed with evidence
             </div>
             <div className="font-serif text-3xl font-bold text-ink dark:text-off-white my-1">
-              6
+              {displayMetrics.completed}
             </div>
             <div className="font-serif text-xs text-ink-4">
-              this sprint · +18% vs last
+              {displayMetrics.completed > 0
+                ? `${displayMetrics.completed} completed this sprint`
+                : 'this sprint · verified'}
             </div>
           </div>
         </div>

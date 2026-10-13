@@ -5,7 +5,8 @@ import { DeliverySubMenu } from './DeliverySubMenu';
 import { DeliveryHeader } from './DeliveryHeader';
 import { DeliveryMetricsBar } from './DeliveryMetricsBar';
 import { DeliveryBoard } from './DeliveryBoard';
-import { DeliveryAgentPane } from './DeliveryAgentPane';
+import { DecisionsLiveFeedPane } from './DecisionsLiveFeedPane';
+import { KairosActivityLedgerModal } from './KairosActivityLedgerModal';
 import { DeliveryActivityTicker } from './DeliveryActivityTicker';
 import { SprintLifecycleModal } from './SprintLifecycleModal';
 import { DeliveryTab } from './types';
@@ -29,10 +30,23 @@ export function AdminDeliveryDashboard() {
   const [isCompact, setIsCompact] = useState(false);
   const [isWideBoard, setIsWideBoard] = useState(false);
   const [isSprintModalOpen, setIsSprintModalOpen] = useState(false);
+  const [isDecisionsPaneOpen, setIsDecisionsPaneOpen] = useState(false);
+  const [isLedgerModalOpen, setIsLedgerModalOpen] = useState(false);
 
   const [selectedProjectId, setSelectedProjectId] = useState('kaizen');
+  const [selectedProjectName, setSelectedProjectName] = useState('Kaizen.os');
+  const [selectedProjectKey, setSelectedProjectKey] = useState('KZN');
+  const [isProjectStarred, setIsProjectStarred] = useState(true);
   const [selectedSprintId, setSelectedSprintId] = useState('sprint-12');
+  const [selectedSprintName, setSelectedSprintName] = useState('Sprint 12');
   const [selectedView, setSelectedView] = useState<DeliveryTab>('board');
+  const [isProjectLoading, setIsProjectLoading] = useState(false);
+  const [boardMetrics, setBoardMetrics] = useState({
+    needsDecision: 3,
+    blocked: 2,
+    working: 7,
+    completed: 6,
+  });
 
   const projectNameMap: Record<string, string> = {
     kaizen: 'Kaizen.os',
@@ -42,12 +56,29 @@ export function AdminDeliveryDashboard() {
     nbti: 'NBTI Investor readiness',
     agency: 'Agency Website',
     'admin-hr': 'Admin / HR / Finance',
+    'client-delivery': 'Client delivery',
     'doc-mgmt': 'Document Management',
+    onboarding: 'Onboarding',
+    'people-policy': 'People policy',
     valerie: 'Valerie - Personal',
     gcse: 'GCSE Revision App',
   };
 
-  const currentProjectName = projectNameMap[selectedProjectId] || 'Kaizen.os';
+  const projectKeyMap: Record<string, string> = {
+    kaizen: 'KZN',
+    phantom: 'PHN',
+    blessed: 'BB',
+    pulse: 'PLS',
+    nbti: 'INV',
+    agency: 'AGY',
+    'admin-hr': 'ADM',
+    'client-delivery': 'CDL',
+    'doc-mgmt': 'DOC',
+    onboarding: 'ONB',
+    'people-policy': 'POL',
+    valerie: 'VAL',
+    gcse: 'GCS',
+  };
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-[#F8F7F2] dark:bg-[#15191C]">
@@ -57,14 +88,32 @@ export function AdminDeliveryDashboard() {
         isCollapsed={isSubMenuCollapsed}
         onToggleCollapse={() => setIsSubMenuCollapsed(!isSubMenuCollapsed)}
         selectedProjectId={selectedProjectId}
-        onSelectProject={(id) => {
+        onSelectProject={(id, project) => {
           setSelectedProjectId(id);
-          toast.info('Project Selected', `Switched to ${projectNameMap[id] || id}`);
+          const name = project?.name || projectNameMap[id] || id;
+          setSelectedProjectName(name);
+          const key = projectKeyMap[id] || (project?.key?.replace(/^PAI-/, '') || id.substring(0, 3)).toUpperCase();
+          setSelectedProjectKey(key);
+          setIsProjectLoading(true);
+          if (project?.isStarred !== undefined) {
+            setIsProjectStarred(project.isStarred);
+          }
+          if (project?.sprints && project.sprints.length > 0) {
+            const active = project.sprints.find((s) => s.status === 'active');
+            const chosen = active || project.sprints[0];
+            setSelectedSprintId(chosen.id);
+            setSelectedSprintName(chosen.name);
+          }
         }}
         selectedSprintId={selectedSprintId}
-        onSelectSprint={(sprintId) => {
+        onSelectSprint={(sprintId, sprint) => {
           setSelectedSprintId(sprintId);
-          toast.info('Sprint Selected', `Viewing ${sprintId.replace('-', ' ')}`);
+          if (sprint?.name) {
+            setSelectedSprintName(sprint.name);
+          } else {
+            const num = sprintId.match(/\d+/)?.[0];
+            setSelectedSprintName(num ? `Sprint ${num}` : sprintId.replace('-', ' '));
+          }
         }}
         selectedView={selectedView}
         onSelectView={(view) => {
@@ -80,7 +129,9 @@ export function AdminDeliveryDashboard() {
         
         {/* Top Header with Tab Bar (Excludes Projects as requested) */}
         <DeliveryHeader
-          selectedProjectName={currentProjectName}
+          selectedProjectId={selectedProjectId}
+          selectedProjectName={selectedProjectName}
+          isStarred={isProjectStarred}
           activeTab={selectedView}
           onSelectTab={(tab) => setSelectedView(tab)}
           onOpenSprintModal={() => setIsSprintModalOpen(true)}
@@ -99,38 +150,57 @@ export function AdminDeliveryDashboard() {
                 onToggleCompact={() => setIsCompact(!isCompact)}
                 isWideBoard={isWideBoard}
                 onToggleWideBoard={() => setIsWideBoard(!isWideBoard)}
+                projectKey={selectedProjectKey}
+                projectName={selectedProjectName}
+                sprintName={selectedSprintName}
+                metrics={boardMetrics}
               />
 
               {/* Core Content Area: Board + Agent Pane */}
               <div className="flex-1 flex min-h-0 overflow-hidden relative">
                 {/* Kanban Board */}
                 <DeliveryBoard
+                  selectedProjectId={selectedProjectId}
+                  selectedSprintId={selectedSprintId}
+                  selectedProjectName={selectedProjectName}
                   onOpenSprintModal={() => setIsSprintModalOpen(true)}
                   onOpenKairos={() => {
                     toast.info('Kairos Command', 'Kairos delivery insights assistant active.');
                   }}
                   isWideBoard={isWideBoard}
                   onToggleWideBoard={() => setIsWideBoard(!isWideBoard)}
+                  onMetricsUpdate={setBoardMetrics}
+                  isLoading={isProjectLoading}
+                  onLoadingChange={setIsProjectLoading}
                 />
 
-                {/* Right Agent Pane (Collapsible via Wide Board button) */}
-                <DeliveryAgentPane
-                  isOpen={!isWideBoard}
-                  onOpenKairos={() => {
-                    toast.info('Kairos Command', 'Kairos delivery insights assistant active.');
-                  }}
-                  onClose={() => setIsWideBoard(true)}
+                {/* Right Decisions & Live Feed Pane (Replaced DeliveryAgentPane per design) */}
+                <DecisionsLiveFeedPane
+                  isOpen={isDecisionsPaneOpen}
+                  onClose={() => setIsDecisionsPaneOpen(false)}
+                  onOpenLedger={() => setIsLedgerModalOpen(true)}
                 />
               </div>
             </>
           )}
 
           {selectedView === 'overview' && (
-            <OverviewTab onNavigateToBoard={() => setSelectedView('board')} />
+            <OverviewTab
+              onNavigateToBoard={() => setSelectedView('board')}
+              selectedProjectId={selectedProjectId}
+              selectedProjectName={selectedProjectName}
+            />
           )}
 
           {selectedView === 'list' && (
-            <ListTab onOpenSprintModal={() => setIsSprintModalOpen(true)} />
+            <ListTab
+              selectedProjectId={selectedProjectId}
+              selectedProjectName={selectedProjectName}
+              selectedProjectKey={selectedProjectKey}
+              selectedSprintId={selectedSprintId}
+              selectedSprintName={selectedSprintName}
+              onOpenSprintModal={() => setIsSprintModalOpen(true)}
+            />
           )}
 
           {selectedView === 'timeline' && (
@@ -138,11 +208,19 @@ export function AdminDeliveryDashboard() {
           )}
 
           {selectedView === 'dashboard' && (
-            <DashboardTab />
+            <DashboardTab
+              selectedProjectId={selectedProjectId}
+              selectedProjectName={selectedProjectName}
+            />
           )}
 
           {selectedView === 'calendar' && (
-            <CalendarTab />
+            <CalendarTab
+              selectedProjectId={selectedProjectId}
+              selectedProjectName={selectedProjectName}
+              selectedProjectKey={selectedProjectKey}
+              selectedSprintId={selectedSprintId}
+            />
           )}
 
           {selectedView === 'workload' && (
@@ -150,11 +228,27 @@ export function AdminDeliveryDashboard() {
           )}
 
           {selectedView === 'portfolios' && (
-            <PortfoliosTab />
+            <PortfoliosTab
+              selectedProjectId={selectedProjectId}
+              onSelectProject={(projectId) => {
+                setSelectedProjectId(projectId);
+                if (projectNameMap[projectId]) {
+                  setSelectedProjectName(projectNameMap[projectId]);
+                }
+              }}
+              onNavigateToBoard={() => setSelectedView('board')}
+            />
           )}
 
           {selectedView === 'backlog' && (
-            <BacklogTab />
+            <BacklogTab
+              selectedProjectId={selectedProjectId}
+              selectedProjectName={selectedProjectName}
+              selectedProjectKey={selectedProjectKey}
+              selectedSprintId={selectedSprintId}
+              selectedSprintName={selectedSprintName}
+              onNavigateToBoard={() => setSelectedView('board')}
+            />
           )}
 
           {selectedView === 'files' && (
@@ -170,13 +264,54 @@ export function AdminDeliveryDashboard() {
         <DeliveryActivityTicker />
       </div>
 
-      {/* 4. Sprint Lifecycle & Transition Modal (Matching sprint.png) */}
+      {/* 4. Slide-over drawer when Decisions & Live Feed is open on non-board tabs (e.g. Dashboard view) */}
+      {selectedView !== 'board' && isDecisionsPaneOpen && (
+        <div className="fixed inset-y-0 right-0 z-50 flex shadow-2xl animate-fadeIn">
+          <div
+            className="fixed inset-0 bg-black/25 backdrop-blur-2xs transition-opacity"
+            onClick={() => setIsDecisionsPaneOpen(false)}
+          />
+          <div className="relative z-10 flex h-full">
+            <DecisionsLiveFeedPane
+              isOpen={isDecisionsPaneOpen}
+              onClose={() => setIsDecisionsPaneOpen(false)}
+              onOpenLedger={() => setIsLedgerModalOpen(true)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 5. Permanent Right Edge Sticky Button (Visible when Decisions pane is collapsed) */}
+      {!isDecisionsPaneOpen && (
+        <button
+          type="button"
+          onClick={() => setIsDecisionsPaneOpen(true)}
+          className="fixed right-0 top-1/2 -translate-y-1/2 z-40 bg-[#1A1F22] hover:bg-[#252C30] text-white py-3.5 px-1.5 rounded-l-xl shadow-lg border-l border-y border-stone/30 flex flex-col items-center gap-2 cursor-pointer transition-all hover:pr-2 select-none group"
+          title="Open Decisions & Live Feed"
+        >
+          <span className="w-2 h-2 rounded-full bg-[#4E752D]" />
+          <span className="[writing-mode:vertical-rl] rotate-180 font-mono text-[9px] uppercase font-bold tracking-widest text-[#FAF9F5] select-none">
+            DECISIONS &amp; LIVE FEED
+          </span>
+          <span className="w-4 h-4 rounded-full bg-[#D94F4F] text-white font-mono text-[9px] font-bold flex items-center justify-center">
+            3
+          </span>
+        </button>
+      )}
+
+      {/* 6. Sprint Lifecycle & Transition Modal (Matching sprint.png) */}
       <SprintLifecycleModal
         isOpen={isSprintModalOpen}
         onClose={() => setIsSprintModalOpen(false)}
         onCompleteSprint={() => {
           setSelectedSprintId('sprint-13');
         }}
+      />
+
+      {/* 7. Kairos Activity Ledger & Audit Trail Modal (Matching Screenshot 4) */}
+      <KairosActivityLedgerModal
+        isOpen={isLedgerModalOpen}
+        onClose={() => setIsLedgerModalOpen(false)}
       />
     </div>
   );
