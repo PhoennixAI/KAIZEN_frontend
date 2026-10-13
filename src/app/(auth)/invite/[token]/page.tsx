@@ -20,7 +20,7 @@ export default function InvitePage() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-        const apiBase = process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api';
+        const apiBase = typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api');
         const res = await fetch(`${apiBase}/auth/invite/${token}`, {
           signal: controller.signal,
           headers: { 'Content-Type': 'application/json' }

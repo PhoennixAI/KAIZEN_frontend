@@ -30,7 +30,7 @@ export function AdminPoliciesDashboard() {
   const [formSignature, setFormSignature] = useState(true);
   const [formIsPublished, setFormIsPublished] = useState(false);
 
-  const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+  const apiBase = (typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api')).replace(/\/$/, '');
 
   const reloadAdminPolicies = useCallback(async () => {
     try {

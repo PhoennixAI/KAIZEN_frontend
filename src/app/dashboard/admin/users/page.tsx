@@ -223,7 +223,7 @@ function ComplianceDrawer({ user, compliance, onClose }: ComplianceDrawerProps) 
 }
 
 const PAGE_SIZE = 8;
-const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+const apiBase = (typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api')).replace(/\/$/, '');
 
 // ── Time helpers for Working Hours dropdowns ────────────────────────────────
 /** Format "HH:MM" (24-hr) → "9:00 AM" / "12:00 PM" etc. */

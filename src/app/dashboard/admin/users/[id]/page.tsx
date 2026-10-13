@@ -20,7 +20,7 @@ interface ActivityLog {
   created_at: string;
 }
 
-const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace(/\/$/, '');
+const apiBase = (typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api')).replace(/\/$/, '');
 
 
 

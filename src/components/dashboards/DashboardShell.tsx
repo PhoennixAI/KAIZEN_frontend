@@ -323,7 +323,7 @@ export function DashboardShell({
     if (!pathname) return;
     const token = localStorage.getItem('kaizen_access_token');
     if (!token) return;
-    const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+    const apiBase = (typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api')).replace(/\/$/, '');
 
     // Asynchronously log the page view
     fetch(`${apiBase}/activity`, {

@@ -16,7 +16,7 @@ export function usePermissions() {
         return;
       }
       try {
-        const res = await axios.get(`${process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000'}/api/auth/me`, {
+        const res = await axios.get('/api/auth/me', {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.data && res.data.success) {

@@ -107,7 +107,7 @@ function InviteRegisterForm({ inviteToken, inviteEmail: emailFromUrl }: { invite
   // If email wasn't in the URL, fetch it from the token
   useEffect(() => {
     if (emailFromUrl || !inviteToken) return;
-    const apiBase = process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api';
+    const apiBase = typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api');
     fetch(`${apiBase}/auth/invite/${inviteToken}`, {
       headers: { 'Content-Type': 'application/json' }
     })
