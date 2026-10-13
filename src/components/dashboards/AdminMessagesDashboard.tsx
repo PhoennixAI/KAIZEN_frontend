@@ -112,7 +112,7 @@ export function AdminMessagesDashboard({
     incrementUnreadChannel,
     incrementUnreadDm
   } = useMessagesStore();
-  
+
   const [isChannelsOpen, setIsChannelsOpen] = useState(true);
   const [isKairosOpen, setIsKairosOpen] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -120,7 +120,7 @@ export function AdminMessagesDashboard({
   const [messages, setMessages] = useState<Message[]>([]);
   const [composerText, setComposerText] = useState('');
   const [sendAt, setSendAt] = useState('');
-  
+
   const [showScheduleMenu, setShowScheduleMenu] = useState(false);
   const [showCustomTimeModal, setShowCustomTimeModal] = useState(false);
   const [customDate, setCustomDate] = useState('');
@@ -142,7 +142,7 @@ export function AdminMessagesDashboard({
   const [showFormatting, setShowFormatting] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  
+
   // Audio Recording
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
@@ -170,12 +170,12 @@ export function AdminMessagesDashboard({
 
   const handleStartVideoCall = async () => {
     const targetChannelId = activeChannelId || (channels.length > 0 ? channels[0].id : 'general');
-    const roomId = activeDmId 
-      ? `dm_${[String(activeDmId), String(user?.id || 'admin')].sort().join('_')}` 
+    const roomId = activeDmId
+      ? `dm_${[String(activeDmId), String(user?.id || 'admin')].sort().join('_')}`
       : `channel_${targetChannelId}`;
     const callType = activeDmId ? 'dm' : 'channel';
-    const roomTitle = activeDmId 
-      ? `Call with ${currentDm?.name || 'Team Member'}` 
+    const roomTitle = activeDmId
+      ? `Call with ${currentDm?.name || 'Team Member'}`
       : `${currentChannel?.name ? '#' + currentChannel.name : 'Channel'} Huddle`;
 
     try {
@@ -184,7 +184,7 @@ export function AdminMessagesDashboard({
         roomName: roomId,
         participantName
       });
-      
+
       setActiveCall({
         roomId,
         roomTitle,
@@ -225,10 +225,10 @@ export function AdminMessagesDashboard({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  
+
   // File Upload
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
+
   // Mentions
   const [showMentions, setShowMentions] = useState(false);
   const [mentionFilter, setMentionFilter] = useState('');
@@ -258,7 +258,7 @@ export function AdminMessagesDashboard({
 
   const currentChannel = channels.find(c => c.id === activeChannelId);
   const currentDm = dmUsers.find(d => d.id === activeDmId);
-  
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageFeedRef = useRef<HTMLDivElement>(null);
 
@@ -300,15 +300,15 @@ export function AdminMessagesDashboard({
         const fetchedDmUsers = usersRes.data?.data || [];
         setChannels(fetchedChannels);
         setDmUsers(fetchedDmUsers);
-        
+
         const channelParam = searchParams.get('channel');
         const dmParam = searchParams.get('dm') || searchParams.get('user') || searchParams.get('userId');
 
         if (channelParam && fetchedChannels.length > 0) {
           const matched = fetchedChannels.find(
-            (c: any) => c.id === channelParam || 
-                 c.name?.toLowerCase() === channelParam.toLowerCase() ||
-                 c.name?.toLowerCase() === channelParam.replace(/^#/, '').toLowerCase()
+            (c: any) => c.id === channelParam ||
+              c.name?.toLowerCase() === channelParam.toLowerCase() ||
+              c.name?.toLowerCase() === channelParam.replace(/^#/, '').toLowerCase()
           );
           if (matched) {
             setActiveChannelId(matched.id);
@@ -362,7 +362,7 @@ export function AdminMessagesDashboard({
                     return;
                   }
                 }
-              } catch (_) {}
+              } catch (_) { }
             }
           }
         }
@@ -385,9 +385,9 @@ export function AdminMessagesDashboard({
 
     if (channelParam && channels.length > 0) {
       const matched = channels.find(
-        c => c.id === channelParam || 
-             c.name?.toLowerCase() === channelParam.toLowerCase() ||
-             c.name?.toLowerCase() === channelParam.replace(/^#/, '').toLowerCase()
+        c => c.id === channelParam ||
+          c.name?.toLowerCase() === channelParam.toLowerCase() ||
+          c.name?.toLowerCase() === channelParam.replace(/^#/, '').toLowerCase()
       );
       if (matched && activeChannelId !== matched.id) {
         setActiveChannelId(matched.id);
@@ -404,15 +404,15 @@ export function AdminMessagesDashboard({
   useEffect(() => {
     const fetchHistory = async () => {
       if (!activeChannelId && !activeDmId) return;
-      
+
       const type = activeDmId ? 'dm' : 'channel';
       const id = activeDmId || activeChannelId;
-      
+
       try {
         const res = await api.get(`/messages/history/${type}/${id}`);
         setMessages(res.data.data);
         scrollToBottom();
-        
+
         // Mark as read when opening
         if (activeChannelId) markChannelRead(activeChannelId);
         if (activeDmId) markDmRead(activeDmId);
@@ -545,10 +545,10 @@ export function AdminMessagesDashboard({
           incrementUnreadChannel(String(msg.channel_id));
         }
       } else if (msg.receiver_id) {
-        const isCurrentDm = 
+        const isCurrentDm =
           (String(msg.sender_id) === String(activeDmId) && String(msg.receiver_id) === String(user?.id)) ||
           (String(msg.sender_id) === String(user?.id) && String(msg.receiver_id) === String(activeDmId));
-        
+
         if (isCurrentDm) {
           setMessages(prev => {
             if (prev.find(m => m.id === msg.id)) return prev;
@@ -612,7 +612,7 @@ export function AdminMessagesDashboard({
     const end = el.selectionEnd;
     const text = el.value;
     const selected = text.substring(start, end);
-    
+
     let wrapped = '';
     let offset = 0;
     if (format === 'bold') { wrapped = `**${selected}**`; offset = -2; }
@@ -623,7 +623,7 @@ export function AdminMessagesDashboard({
     if (format === 'list') { wrapped = `- ${selected}`; offset = 0; }
     if (format === 'list-ordered') { wrapped = `1. ${selected}`; offset = 0; }
     if (format === 'code') { wrapped = `\`${selected}\``; offset = -1; }
-    
+
     if (start === end) {
       insertTextAtCursor(wrapped, offset);
     } else {
@@ -658,11 +658,11 @@ export function AdminMessagesDashboard({
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
-      
+
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) audioChunksRef.current.push(event.data);
       };
-      
+
       mediaRecorder.onstop = async () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
         const file = new File([audioBlob], `recording-${Date.now()}.webm`, { type: 'audio/webm' });
@@ -701,7 +701,7 @@ export function AdminMessagesDashboard({
   const handleComposerChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setComposerText(val);
-    
+
     // Check for mentions
     const cursor = e.target.selectionStart;
     const textBeforeCursor = val.substring(0, cursor);
@@ -738,17 +738,17 @@ export function AdminMessagesDashboard({
   const handleSendMessage = async (scheduledFor?: string) => {
     const finalSendAt = scheduledFor || sendAt;
     if ((!composerText.trim() && attachments.length === 0) || (!activeChannelId && !activeDmId)) return;
-    
+
     const type = activeDmId ? 'dm' : 'channel';
     const id = activeDmId || activeChannelId;
     const textToSend = composerText;
     const attsToSend = [...attachments];
-    
+
     // Optimistic UI update
     setComposerText('');
     setAttachments([]);
     setShowScheduleMenu(false);
-    
+
     try {
       const res = await api.post('/messages/send', {
         targetType: type,
@@ -758,7 +758,7 @@ export function AdminMessagesDashboard({
         sendAt: finalSendAt || undefined
       });
       setSendAt('');
-      
+
       if (!finalSendAt) {
         // Optimistic update for sender only — server broadcasts to everyone else
         setMessages(prev => {
@@ -779,7 +779,7 @@ export function AdminMessagesDashboard({
   const handleQuickSchedule = (type: string) => {
     const now = new Date();
     let target = new Date();
-    
+
     if (type === 'today') {
       target.setHours(target.getHours() + 2); // e.g., 2 hours from now
     } else if (type === 'tomorrow') {
@@ -896,13 +896,13 @@ export function AdminMessagesDashboard({
   // Render Date Dividers Logic
   const renderMessageFeed = () => {
     let lastDateStr = '';
-    
+
     return messages.map((msg, idx) => {
       const msgDate = new Date(msg.timestamp);
       // Format as Today, Yesterday, or Date
       const dateStr = msgDate.toLocaleDateString();
       const timeStr = msgDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      
+
       const showDivider = dateStr !== lastDateStr;
       lastDateStr = dateStr;
 
@@ -920,15 +920,14 @@ export function AdminMessagesDashboard({
               <div className="bg-stone/10 dark:bg-stone/20 h-px flex-1" />
             </div>
           )}
-          <div 
+          <div
             id={`msg-${msg.id}`}
-            className={`flex items-start gap-3 group p-2 rounded-xl transition-all duration-300 ${
-              isHighlighted 
-                ? 'bg-olive/20 dark:bg-olive/30 ring-2 ring-olive/70 shadow-md' 
-                : isMatch 
-                ? 'bg-amber-500/10 dark:bg-amber-500/15 border-l-2 border-olive pl-3' 
-                : 'hover:bg-stone/5 dark:hover:bg-stone/5'
-            }`}
+            className={`flex items-start gap-3 group p-2 rounded-xl transition-all duration-300 ${isHighlighted
+                ? 'bg-olive/20 dark:bg-olive/30 ring-2 ring-olive/70 shadow-md'
+                : isMatch
+                  ? 'bg-amber-500/10 dark:bg-amber-500/15 border-l-2 border-olive pl-3'
+                  : 'hover:bg-stone/5 dark:hover:bg-stone/5'
+              }`}
           >
             <div className={`w-8 h-8 rounded-lg ${msg.avatarBg} flex items-center justify-center font-mono text-xs font-bold shrink-0 mt-0.5 shadow-xs`}>
               {msg.avatarInitials}
@@ -939,7 +938,7 @@ export function AdminMessagesDashboard({
                   <span className="font-body font-semibold text-sm text-ink dark:text-white">{msg.senderName}</span>
                   <span className="font-mono text-[10px] text-ink-4">{timeStr}</span>
                   {msg.isPinned && (
-                    <span 
+                    <span
                       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-olive/10 text-olive dark:text-olive-light text-[9px] font-mono font-semibold"
                       title={msg.pinnedByName ? `Pinned by ${msg.pinnedByName}` : 'Pinned message'}
                     >
@@ -951,11 +950,10 @@ export function AdminMessagesDashboard({
 
                 {/* Message Hover Quick Action Toolbar */}
                 <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 bg-white dark:bg-ink-2 border border-stone/20 dark:border-stone/15 rounded-lg px-1.5 py-0.5 shadow-xs shrink-0">
-                  <button 
+                  <button
                     onClick={() => handleTogglePin(msg.id, msg.isPinned)}
-                    className={`p-1 rounded hover:bg-stone/10 dark:hover:bg-stone/20 text-xs transition-colors ${
-                      msg.isPinned ? 'text-olive font-bold' : 'text-ink-4 hover:text-ink dark:hover:text-white'
-                    }`}
+                    className={`p-1 rounded hover:bg-stone/10 dark:hover:bg-stone/20 text-xs transition-colors ${msg.isPinned ? 'text-olive font-bold' : 'text-ink-4 hover:text-ink dark:hover:text-white'
+                      }`}
                     title={msg.isPinned ? 'Unpin message' : 'Pin message'}
                   >
                     <Pin className={`w-3.5 h-3.5 ${msg.isPinned ? 'fill-olive text-olive' : ''}`} />
@@ -963,8 +961,8 @@ export function AdminMessagesDashboard({
                 </div>
               </div>
               <div className="font-body text-sm text-ink/90 dark:text-off-white leading-relaxed space-y-2">
-                <ReactMarkdown 
-                  remarkPlugins={[remarkGfm]} 
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
                   rehypePlugins={[rehypeRaw]}
                   components={{
                     p: ({ node, ...props }) => <div className="my-1 first:mt-0 last:mb-0 leading-relaxed" {...props} />,
@@ -986,12 +984,12 @@ export function AdminMessagesDashboard({
                 >
                   {msg.text}
                 </ReactMarkdown>
-                
+
                 {/* Render Attachments */}
                 {msg.attachments && msg.attachments.length > 0 && (
                   <div className="flex flex-col gap-2 mt-2">
                     {msg.attachments.map((att, i) => {
-                      const fileUrl = att.url.startsWith('http') ? att.url : `${(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002/api').replace('/api', '')}${att.url}`;
+                      const fileUrl = att.url.startsWith('http') ? att.url : `${(process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace('/api', '')}${att.url}`;
                       if (att.mimetype.startsWith('image/')) {
                         return <img key={i} src={fileUrl} alt={att.originalName} className="max-w-sm rounded-xl border border-stone/20" />;
                       }
@@ -1019,7 +1017,7 @@ export function AdminMessagesDashboard({
 
   const mainContent = (
     <div className="h-[calc(100vh-135px)] flex flex-col lg:flex-row bg-white dark:bg-ink rounded-2xl border border-stone/60 dark:border-stone/20 overflow-hidden shadow-sm relative">
-      
+
       {/* ADD MEMBER MODAL */}
       {showAddMemberModal && (
         <div className="fixed inset-0 bg-ink/20 dark:bg-ink/60 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
@@ -1030,7 +1028,7 @@ export function AdminMessagesDashboard({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            
+
             <div className="flex-1 overflow-y-auto mb-4 border border-stone/20 rounded-xl divide-y divide-stone/20">
               {teamUsers.map(user => (
                 <div key={user.id} className="p-3 flex items-center justify-between hover:bg-stone/5 cursor-pointer" onClick={() => {
@@ -1040,9 +1038,9 @@ export function AdminMessagesDashboard({
                     <div className="relative w-8 h-8 rounded-lg bg-stone/40 shrink-0 overflow-hidden flex items-center justify-center font-mono text-xs font-bold text-ink dark:text-off-white">
                       <span>{user.first_name?.[0]}{user.last_name?.[0]}</span>
                       {user.avatar_url && (
-                        <img 
-                          src={user.avatar_url.startsWith('http') ? user.avatar_url : `${(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace('/api', '')}${user.avatar_url}`} 
-                          alt={user.first_name} 
+                        <img
+                          src={user.avatar_url.startsWith('http') ? user.avatar_url : `${(process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace('/api', '')}${user.avatar_url}`}
+                          alt={user.first_name}
                           className="absolute inset-0 w-full h-full object-cover"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
@@ -1092,27 +1090,27 @@ export function AdminMessagesDashboard({
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-mono mb-1 text-ink-4">Date</label>
-                  <input 
-                    type="date" 
-                    value={customDate} 
-                    onChange={e => setCustomDate(e.target.value)} 
+                  <input
+                    type="date"
+                    value={customDate}
+                    onChange={e => setCustomDate(e.target.value)}
                     className="w-full bg-stone/5 dark:bg-stone/10 border border-stone/20 rounded-lg px-3 py-2 text-sm text-ink dark:text-white outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-mono mb-1 text-ink-4">Time</label>
-                  <input 
-                    type="time" 
-                    value={customTime} 
-                    onChange={e => setCustomTime(e.target.value)} 
+                  <input
+                    type="time"
+                    value={customTime}
+                    onChange={e => setCustomTime(e.target.value)}
                     className="w-full bg-stone/5 dark:bg-stone/10 border border-stone/20 rounded-lg px-3 py-2 text-sm text-ink dark:text-white outline-none"
                   />
                 </div>
               </div>
             </div>
             <div className="flex gap-2 justify-end pt-6">
-               <button onClick={() => setShowCustomTimeModal(false)} className="px-4 py-2 rounded-lg text-sm text-ink-4 hover:bg-stone/10 transition-colors">Cancel</button>
-               <button onClick={handleScheduleCustom} className="px-4 py-2 rounded-lg text-sm bg-olive text-ink font-semibold hover:bg-olive/90 transition-colors">Schedule message</button>
+              <button onClick={() => setShowCustomTimeModal(false)} className="px-4 py-2 rounded-lg text-sm text-ink-4 hover:bg-stone/10 transition-colors">Cancel</button>
+              <button onClick={handleScheduleCustom} className="px-4 py-2 rounded-lg text-sm bg-olive text-ink font-semibold hover:bg-olive/90 transition-colors">Schedule message</button>
             </div>
           </div>
         </div>
@@ -1126,8 +1124,8 @@ export function AdminMessagesDashboard({
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-mono mb-1 text-ink-4">Channel Name</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={newChannelName}
                   onChange={e => setNewChannelName(e.target.value)}
                   className="w-full bg-stone/5 dark:bg-stone/10 border border-stone/20 rounded-lg px-3 py-2 text-sm text-ink dark:text-white outline-none"
@@ -1138,8 +1136,8 @@ export function AdminMessagesDashboard({
                 <label className="block text-xs font-mono mb-1 text-ink-4">Category</label>
                 {isCreatingCategory ? (
                   <div className="flex gap-2">
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={newChannelCategory}
                       onChange={e => setNewChannelCategory(e.target.value)}
                       className="flex-1 bg-stone/5 dark:bg-stone/10 border border-stone/20 rounded-lg px-3 py-2 text-sm text-ink dark:text-white outline-none"
@@ -1148,7 +1146,7 @@ export function AdminMessagesDashboard({
                     <button onClick={() => { setIsCreatingCategory(false); setNewChannelCategory('WORK'); }} className="px-3 text-xs text-ink-4 hover:bg-stone/10 rounded-lg">Cancel</button>
                   </div>
                 ) : (
-                  <select 
+                  <select
                     value={newChannelCategory}
                     onChange={e => {
                       if (e.target.value === 'NEW_CATEGORY') {
@@ -1169,8 +1167,8 @@ export function AdminMessagesDashboard({
               </div>
               <div>
                 <label className="block text-xs font-mono mb-1 text-ink-4">Topic (optional)</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={newChannelTopic}
                   onChange={e => setNewChannelTopic(e.target.value)}
                   className="w-full bg-stone/5 dark:bg-stone/10 border border-stone/20 rounded-lg px-3 py-2 text-sm text-ink dark:text-white outline-none"
@@ -1178,13 +1176,13 @@ export function AdminMessagesDashboard({
                 />
               </div>
               <div className="flex gap-2 justify-end pt-4">
-                <button 
+                <button
                   onClick={() => setIsCreatingChannel(false)}
                   className="px-4 py-2 rounded-lg text-sm text-ink-4 hover:bg-stone/10 transition-colors"
                 >
                   Cancel
                 </button>
-                <button 
+                <button
                   onClick={handleCreateChannel}
                   className="px-4 py-2 rounded-lg text-sm bg-olive text-ink font-semibold hover:bg-olive/90 transition-colors"
                 >
@@ -1244,11 +1242,10 @@ export function AdminMessagesDashboard({
                           <button
                             key={ch.id}
                             onClick={() => handleSelectChannel(ch.id)}
-                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors text-left ${
-                              isSelected
+                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors text-left ${isSelected
                                 ? 'bg-stone/40 dark:bg-stone/30 font-semibold text-ink dark:text-white'
                                 : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-stone/10'
-                            }`}
+                              }`}
                           >
                             <span className="truncate flex items-center gap-1.5">
                               <span className="text-ink-4">#</span>
@@ -1277,11 +1274,10 @@ export function AdminMessagesDashboard({
                       <button
                         key={dm.id}
                         onClick={() => handleSelectDm(dm.id)}
-                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors text-left ${
-                          isSelected
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors text-left ${isSelected
                             ? 'bg-stone/40 dark:bg-stone/30 font-semibold text-ink dark:text-white'
                             : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-stone/10'
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center gap-2">
                           <span className="w-5 h-5 rounded bg-stone/40 text-ink dark:text-off-white text-[10px] font-bold flex items-center justify-center shrink-0">
@@ -1295,9 +1291,8 @@ export function AdminMessagesDashboard({
                               {dm.unreadCount}
                             </span>
                           ) : null}
-                          <span className={`w-2 h-2 rounded-full ${
-                            dm.status === 'online' ? 'bg-emerald-500' : (dm.status === 'away' ? 'bg-amber-500' : 'bg-stone-300')
-                          }`} />
+                          <span className={`w-2 h-2 rounded-full ${dm.status === 'online' ? 'bg-emerald-500' : (dm.status === 'away' ? 'bg-amber-500' : 'bg-stone-300')
+                            }`} />
                         </div>
                       </button>
                     );
@@ -1342,7 +1337,7 @@ export function AdminMessagesDashboard({
               <Video className="w-4 h-4" />
             </button>
             {currentChannel && !activeDmId && user?.permissions.includes('add_member') && (
-              <button 
+              <button
                 onClick={() => setShowAddMemberModal(true)}
                 className="p-1.5 rounded-lg hover:bg-stone/20 dark:hover:bg-stone/30 hover:text-ink dark:hover:text-off-white transition-colors"
                 title="Add Members"
@@ -1350,14 +1345,13 @@ export function AdminMessagesDashboard({
                 <UserPlus className="w-4 h-4" />
               </button>
             )}
-            <button 
+            <button
               onClick={() => {
                 setShowPinnedDrawer(!showPinnedDrawer);
                 if (!showPinnedDrawer) setShowMessageSearch(false);
               }}
-              className={`relative p-1.5 rounded-lg hover:bg-stone/20 dark:hover:bg-stone/30 transition-colors ${
-                showPinnedDrawer ? 'text-olive bg-stone/15 dark:bg-stone/10' : 'hover:text-ink dark:hover:text-off-white'
-              }`}
+              className={`relative p-1.5 rounded-lg hover:bg-stone/20 dark:hover:bg-stone/30 transition-colors ${showPinnedDrawer ? 'text-olive bg-stone/15 dark:bg-stone/10' : 'hover:text-ink dark:hover:text-off-white'
+                }`}
               title="View pinned messages"
             >
               <Pin className={`w-4 h-4 ${pinnedMessages.length > 0 ? 'text-olive fill-olive/20' : ''}`} />
@@ -1367,7 +1361,7 @@ export function AdminMessagesDashboard({
                 </span>
               )}
             </button>
-            <button 
+            <button
               onClick={() => {
                 setShowMessageSearch(!showMessageSearch);
                 if (showMessageSearch) {
@@ -1376,10 +1370,9 @@ export function AdminMessagesDashboard({
                   setSearchEndDate('');
                   setMessageSearchResults([]);
                 }
-              }} 
-              className={`p-1.5 rounded-lg hover:bg-stone/20 dark:hover:bg-stone/30 transition-colors ${
-                showMessageSearch ? 'text-olive bg-stone/15 dark:bg-stone/10' : 'hover:text-ink dark:hover:text-off-white'
-              }`}
+              }}
+              className={`p-1.5 rounded-lg hover:bg-stone/20 dark:hover:bg-stone/30 transition-colors ${showMessageSearch ? 'text-olive bg-stone/15 dark:bg-stone/10' : 'hover:text-ink dark:hover:text-off-white'
+                }`}
               title="Search conversation"
             >
               <Search className="w-4 h-4" />
@@ -1388,8 +1381,8 @@ export function AdminMessagesDashboard({
               <MoreHorizontal className="w-4 h-4" />
             </button>
             <div className="w-px h-4 bg-stone/30 mx-1" />
-            <button 
-              onClick={() => setIsKairosOpen(!isKairosOpen)} 
+            <button
+              onClick={() => setIsKairosOpen(!isKairosOpen)}
               className={`p-1.5 rounded-lg hover:bg-stone/20 dark:hover:bg-stone/30 transition-colors ${isKairosOpen ? 'text-olive' : 'text-ink-4 hover:text-ink dark:hover:text-off-white'}`}
               title="Toggle Kairos"
             >
@@ -1430,7 +1423,7 @@ export function AdminMessagesDashboard({
                   Pinned Messages ({pinnedMessages.length})
                 </h4>
               </div>
-              <button 
+              <button
                 onClick={() => setShowPinnedDrawer(false)}
                 className="p-1 rounded-lg hover:bg-stone/10 text-ink-4 hover:text-ink dark:hover:text-white transition-colors"
                 title="Close pinned drawer (ESC)"
@@ -1452,7 +1445,7 @@ export function AdminMessagesDashboard({
             ) : (
               <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
                 {pinnedMessages.map(pm => (
-                  <div 
+                  <div
                     key={pm.id}
                     onClick={() => jumpToMessage(pm.id)}
                     className="p-3 bg-stone/5 dark:bg-stone/10 hover:bg-stone/10 dark:hover:bg-stone/15 rounded-xl border border-stone/15 dark:border-stone/10 cursor-pointer transition-colors space-y-1.5 group"
@@ -1470,7 +1463,7 @@ export function AdminMessagesDashboard({
                         )}
                       </div>
                       <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
-                        <button 
+                        <button
                           onClick={(e) => { e.stopPropagation(); jumpToMessage(pm.id); }}
                           className="px-2 py-1 rounded bg-stone/10 hover:bg-olive hover:text-white text-ink-4 text-[10px] font-mono transition-colors flex items-center gap-1"
                           title="Jump to message"
@@ -1478,7 +1471,7 @@ export function AdminMessagesDashboard({
                           <span>Jump</span>
                           <ArrowUpRight className="w-3 h-3" />
                         </button>
-                        <button 
+                        <button
                           onClick={(e) => { e.stopPropagation(); handleTogglePin(pm.id, true); }}
                           className="p-1 rounded hover:bg-red-500/10 text-ink-4 hover:text-red-500 transition-colors"
                           title="Unpin message"
@@ -1510,8 +1503,8 @@ export function AdminMessagesDashboard({
             <div className="flex items-center gap-2">
               <div className="flex-1 relative flex items-center">
                 <Search className="w-4 h-4 text-ink-4 absolute left-3 pointer-events-none" />
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   placeholder={`Search in ${activeDmId ? currentDm?.name : `#${currentChannel?.name}`}...`}
                   value={messageSearchQuery}
                   onChange={(e) => setMessageSearchQuery(e.target.value)}
@@ -1522,8 +1515,8 @@ export function AdminMessagesDashboard({
                   autoFocus
                 />
                 {messageSearchQuery && (
-                  <button 
-                    onClick={() => setMessageSearchQuery('')} 
+                  <button
+                    onClick={() => setMessageSearchQuery('')}
                     className="absolute right-2.5 p-1 text-ink-4 hover:text-ink dark:hover:text-white transition-colors"
                     title="Clear text"
                   >
@@ -1533,13 +1526,12 @@ export function AdminMessagesDashboard({
               </div>
 
               {/* Date Filter Button */}
-              <button 
+              <button
                 onClick={() => setShowDateFilter(!showDateFilter)}
-                className={`px-3 py-2 rounded-xl text-xs font-mono flex items-center gap-1.5 border transition-colors ${
-                  searchStartDate || searchEndDate 
-                    ? 'bg-olive/15 border-olive/40 text-olive dark:text-olive-light font-semibold' 
+                className={`px-3 py-2 rounded-xl text-xs font-mono flex items-center gap-1.5 border transition-colors ${searchStartDate || searchEndDate
+                    ? 'bg-olive/15 border-olive/40 text-olive dark:text-olive-light font-semibold'
                     : 'bg-white dark:bg-ink border-stone/30 dark:border-stone/20 text-ink-3 dark:text-slate-light hover:border-stone/50'
-                }`}
+                  }`}
                 title="Filter by date range"
               >
                 <Calendar className="w-3.5 h-3.5" />
@@ -1547,11 +1539,11 @@ export function AdminMessagesDashboard({
                   {searchStartDate || searchEndDate ? `${searchStartDate || 'Start'} → ${searchEndDate || 'End'}` : 'Date Range'}
                 </span>
                 {(searchStartDate || searchEndDate) && (
-                  <span 
-                    onClick={(e) => { 
-                      e.stopPropagation(); 
-                      setSearchStartDate(''); 
-                      setSearchEndDate(''); 
+                  <span
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSearchStartDate('');
+                      setSearchEndDate('');
                     }}
                     className="hover:text-red-500 ml-0.5"
                     title="Clear date filter"
@@ -1562,7 +1554,7 @@ export function AdminMessagesDashboard({
               </button>
 
               {/* Close Search */}
-              <button 
+              <button
                 onClick={() => {
                   setShowMessageSearch(false);
                   setMessageSearchQuery('');
@@ -1582,8 +1574,8 @@ export function AdminMessagesDashboard({
               <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-mono border-t border-stone/15 dark:border-stone/10">
                 <div className="flex items-center gap-1.5">
                   <span className="text-ink-4 text-[11px]">From:</span>
-                  <input 
-                    type="date" 
+                  <input
+                    type="date"
                     value={searchStartDate}
                     onChange={(e) => setSearchStartDate(e.target.value)}
                     className="bg-white dark:bg-ink border border-stone/30 dark:border-stone/20 rounded-lg px-2 py-1 text-xs text-ink dark:text-off-white outline-none focus:border-olive"
@@ -1591,8 +1583,8 @@ export function AdminMessagesDashboard({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-ink-4 text-[11px]">To:</span>
-                  <input 
-                    type="date" 
+                  <input
+                    type="date"
                     value={searchEndDate}
                     onChange={(e) => setSearchEndDate(e.target.value)}
                     className="bg-white dark:bg-ink border border-stone/30 dark:border-stone/20 rounded-lg px-2 py-1 text-xs text-ink dark:text-off-white outline-none focus:border-olive"
@@ -1601,7 +1593,7 @@ export function AdminMessagesDashboard({
 
                 {/* Quick Presets */}
                 <div className="flex items-center gap-1 ml-auto">
-                  <button 
+                  <button
                     onClick={() => {
                       const today = new Date().toISOString().split('T')[0];
                       setSearchStartDate(today);
@@ -1611,7 +1603,7 @@ export function AdminMessagesDashboard({
                   >
                     Today
                   </button>
-                  <button 
+                  <button
                     onClick={() => {
                       const end = new Date();
                       const start = new Date();
@@ -1623,7 +1615,7 @@ export function AdminMessagesDashboard({
                   >
                     Last 7 Days
                   </button>
-                  <button 
+                  <button
                     onClick={() => {
                       const end = new Date();
                       const start = new Date();
@@ -1636,7 +1628,7 @@ export function AdminMessagesDashboard({
                     Last 30 Days
                   </button>
                   {(searchStartDate || searchEndDate) && (
-                    <button 
+                    <button
                       onClick={() => { setSearchStartDate(''); setSearchEndDate(''); }}
                       className="px-2 py-1 rounded bg-red-500/10 text-red-500 hover:bg-red-500/20 text-[10px]"
                     >
@@ -1664,8 +1656,8 @@ export function AdminMessagesDashboard({
                     )}
                   </div>
                   {messageSearchResults.length > 0 && (
-                    <button 
-                      onClick={() => setShowResultsDrawer(!showResultsDrawer)} 
+                    <button
+                      onClick={() => setShowResultsDrawer(!showResultsDrawer)}
                       className="text-olive hover:underline font-semibold"
                     >
                       {showResultsDrawer ? 'Hide Matches' : `Show Matches (${messageSearchResults.length})`}
@@ -1677,12 +1669,11 @@ export function AdminMessagesDashboard({
                 {showResultsDrawer && messageSearchResults.length > 0 && (
                   <div className="max-h-48 overflow-y-auto space-y-1.5 p-1 bg-white dark:bg-ink rounded-xl border border-stone/20 dark:border-stone/15">
                     {messageSearchResults.map((m) => (
-                      <div 
+                      <div
                         key={m.id}
                         onClick={() => jumpToMessage(m.id)}
-                        className={`p-2 rounded-lg hover:bg-stone/10 dark:hover:bg-stone/5 cursor-pointer flex items-start justify-between gap-3 text-xs transition-colors ${
-                          highlightedMessageId === m.id ? 'bg-olive/15 dark:bg-olive/20' : ''
-                        }`}
+                        className={`p-2 rounded-lg hover:bg-stone/10 dark:hover:bg-stone/5 cursor-pointer flex items-start justify-between gap-3 text-xs transition-colors ${highlightedMessageId === m.id ? 'bg-olive/15 dark:bg-olive/20' : ''
+                          }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 mb-0.5">
@@ -1695,7 +1686,7 @@ export function AdminMessagesDashboard({
                             {m.text || (m.attachments?.length ? '📎 [Attachment]' : '')}
                           </div>
                         </div>
-                        <button 
+                        <button
                           onClick={(e) => { e.stopPropagation(); jumpToMessage(m.id); }}
                           className="px-2 py-1 rounded bg-stone/10 hover:bg-olive hover:text-white text-ink-4 text-[10px] font-mono shrink-0 transition-colors flex items-center gap-1"
                           title="Jump to message in conversation"
@@ -1721,7 +1712,7 @@ export function AdminMessagesDashboard({
         {/* Rich Message Composer */}
         {user?.permissions.includes('send_message') && (
           <div className="p-4 border-t border-stone/30 dark:border-stone/20 bg-fog/30 dark:bg-slate-dark/10 space-y-3 relative shrink-0">
-            
+
             {/* Mentions Dropdown */}
             {showMentions && (
               <div className="absolute bottom-full left-4 mb-2 w-64 bg-white dark:bg-ink rounded-xl border border-stone/20 shadow-xl overflow-hidden z-50 max-h-48 overflow-y-auto">
@@ -1729,17 +1720,17 @@ export function AdminMessagesDashboard({
                 {teamUsers
                   .filter(u => `${u.first_name}${u.last_name}`.toLowerCase().includes(mentionFilter.toLowerCase()))
                   .map((u, i) => (
-                  <button 
-                    key={u.id}
-                    onClick={() => insertMention(u)}
-                    className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 ${i === mentionIndex ? 'bg-stone/10 dark:bg-stone/20' : 'hover:bg-stone/5 dark:hover:bg-stone/10'}`}
-                  >
-                    <div className="w-6 h-6 rounded-md bg-[#556970] text-white flex items-center justify-center text-[10px] font-bold">
-                      {u.first_name[0]}{u.last_name[0]}
-                    </div>
-                    <span className="text-ink dark:text-white font-medium">{u.first_name} {u.last_name}</span>
-                  </button>
-                ))}
+                    <button
+                      key={u.id}
+                      onClick={() => insertMention(u)}
+                      className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 ${i === mentionIndex ? 'bg-stone/10 dark:bg-stone/20' : 'hover:bg-stone/5 dark:hover:bg-stone/10'}`}
+                    >
+                      <div className="w-6 h-6 rounded-md bg-[#556970] text-white flex items-center justify-center text-[10px] font-bold">
+                        {u.first_name[0]}{u.last_name[0]}
+                      </div>
+                      <span className="text-ink dark:text-white font-medium">{u.first_name} {u.last_name}</span>
+                    </button>
+                  ))}
               </div>
             )}
 
@@ -1824,22 +1815,22 @@ export function AdminMessagesDashboard({
               </div>
 
               <div className="relative flex items-center">
-                <button 
-                  onClick={() => handleSendMessage()} 
+                <button
+                  onClick={() => handleSendMessage()}
                   disabled={!composerText.trim()}
                   className="btn-primary text-xs py-1.5 px-4 gap-1.5 bg-[#556970] hover:bg-[#3E4F55] rounded-r-none border-r border-[#3E4F55] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#556970]"
                 >
                   <span>Send</span>
                   <Send className="w-3.5 h-3.5" />
                 </button>
-                <button 
-                  onClick={() => setShowScheduleMenu(!showScheduleMenu)} 
+                <button
+                  onClick={() => setShowScheduleMenu(!showScheduleMenu)}
                   disabled={!composerText.trim()}
                   className="btn-primary text-xs py-1.5 px-2 bg-[#556970] hover:bg-[#3E4F55] rounded-l-none disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#556970]"
                 >
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
-                
+
                 {showScheduleMenu && (
                   <div className="absolute bottom-full right-0 mb-2 w-56 bg-white dark:bg-ink rounded-xl border border-stone/20 shadow-xl overflow-hidden z-50">
                     <div className="px-3 py-2 border-b border-stone/10 font-bold text-xs text-ink dark:text-white">Schedule message</div>
@@ -1886,112 +1877,111 @@ export function AdminMessagesDashboard({
             lg:relative lg:w-80
             fixed top-0 right-0 h-full w-80 z-40 shadow-2xl lg:shadow-none
           `}>
-          {/* Header */}
-          <div className="p-4 border-b border-stone/30 dark:border-stone/20 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-olive" />
-            <span className="font-mono text-sm font-bold text-ink dark:text-white">Kairos</span>
-          </div>
-
-          <div className="relative">
-            <select
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              className="bg-stone/30 dark:bg-stone/20 text-ink dark:text-off-white font-mono text-xs px-2.5 py-1 rounded-lg border-0 outline-none cursor-pointer appearance-none pr-6"
-            >
-              <option value="Claude Sonnet 5">Claude Sonnet 5</option>
-              <option value="Gemini Pro 1.5">Gemini Pro 1.5</option>
-              <option value="GPT-4o">GPT-4o</option>
-            </select>
-            <ChevronDown className="w-3 h-3 text-ink-4 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-        </div>
-
-        {/* AI Stream */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs font-body">
-          {aiChat.map((chat) => (
-            <div key={chat.id} className="space-y-1">
-              <div className="flex items-center justify-between font-mono text-[10px] text-ink-4">
-                <span>{chat.sender === 'kairos' ? 'Kairos AI' : 'You'}</span>
-                <span>{chat.timestamp}</span>
+            {/* Header */}
+            <div className="p-4 border-b border-stone/30 dark:border-stone/20 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-olive" />
+                <span className="font-mono text-sm font-bold text-ink dark:text-white">Kairos</span>
               </div>
-              <div
-                className={`p-3.5 rounded-xl text-xs leading-relaxed ${
-                  chat.sender === 'kairos'
-                    ? 'bg-stone/30 dark:bg-stone/20 text-ink dark:text-off-white'
-                    : 'bg-[#556970] text-white ml-6'
-                }`}
-              >
-                {chat.text}
+
+              <div className="relative">
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  className="bg-stone/30 dark:bg-stone/20 text-ink dark:text-off-white font-mono text-xs px-2.5 py-1 rounded-lg border-0 outline-none cursor-pointer appearance-none pr-6"
+                >
+                  <option value="Claude Sonnet 5">Claude Sonnet 5</option>
+                  <option value="Gemini Pro 1.5">Gemini Pro 1.5</option>
+                  <option value="GPT-4o">GPT-4o</option>
+                </select>
+                <ChevronDown className="w-3 h-3 text-ink-4 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
-              {chat.sender === 'user' && (
-                <div className="flex items-center gap-2 justify-end text-ink-4 pt-0.5">
-                  <button className="hover:text-ink dark:hover:text-off-white"><Copy className="w-3 h-3" /></button>
-                  <button className="hover:text-ink dark:hover:text-off-white"><RotateCcw className="w-3 h-3" /></button>
+            </div>
+
+            {/* AI Stream */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs font-body">
+              {aiChat.map((chat) => (
+                <div key={chat.id} className="space-y-1">
+                  <div className="flex items-center justify-between font-mono text-[10px] text-ink-4">
+                    <span>{chat.sender === 'kairos' ? 'Kairos AI' : 'You'}</span>
+                    <span>{chat.timestamp}</span>
+                  </div>
+                  <div
+                    className={`p-3.5 rounded-xl text-xs leading-relaxed ${chat.sender === 'kairos'
+                        ? 'bg-stone/30 dark:bg-stone/20 text-ink dark:text-off-white'
+                        : 'bg-[#556970] text-white ml-6'
+                      }`}
+                  >
+                    {chat.text}
+                  </div>
+                  {chat.sender === 'user' && (
+                    <div className="flex items-center gap-2 justify-end text-ink-4 pt-0.5">
+                      <button className="hover:text-ink dark:hover:text-off-white"><Copy className="w-3 h-3" /></button>
+                      <button className="hover:text-ink dark:hover:text-off-white"><RotateCcw className="w-3 h-3" /></button>
+                    </div>
+                  )}
                 </div>
-              )}
+              ))}
+
+              {/* Quick Prompt Suggestions */}
+              <div className="pt-2 space-y-2">
+                <button
+                  onClick={() => handleAiSend('Summarise my unread messages')}
+                  className="w-full text-left px-3 py-2 rounded-xl border border-stone/40 dark:border-stone/20 bg-white/50 dark:bg-stone/10 hover:bg-stone/20 transition-colors font-mono text-[11px] text-ink dark:text-off-white"
+                >
+                  Summarise my unread messages
+                </button>
+                <button
+                  onClick={() => handleAiSend('What needs my attention today?')}
+                  className="w-full text-left px-3 py-2 rounded-xl border border-stone/40 dark:border-stone/20 bg-white/50 dark:bg-stone/10 hover:bg-stone/20 transition-colors font-mono text-[11px] text-ink dark:text-off-white"
+                >
+                  What needs my attention today?
+                </button>
+                <button
+                  onClick={() => handleAiSend('Draft the 2pm debrief agenda')}
+                  className="w-full text-left px-3 py-2 rounded-xl border border-stone/40 dark:border-stone/20 bg-white/50 dark:bg-stone/10 hover:bg-stone/20 transition-colors font-mono text-[11px] text-ink dark:text-off-white"
+                >
+                  Draft the 2pm debrief agenda
+                </button>
+              </div>
+
+              {/* Channel Context Card */}
+              <div className="p-3.5 rounded-xl border border-stone/40 dark:border-stone/20 bg-white/60 dark:bg-stone/10 space-y-2 mt-4">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-4 font-semibold">CHANNEL CONTEXT</div>
+                <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+                  <span className="px-2 py-1 rounded bg-stone/20 text-ink dark:text-off-white">6 active tasks</span>
+                  <span className="px-2 py-1 rounded bg-stone/20 text-ink dark:text-off-white">2 PRs open</span>
+                  <span className="px-2 py-1 rounded bg-stone/20 text-ink dark:text-off-white">Sprint: Week 12</span>
+                  <span className="px-2 py-1 rounded bg-stone/20 text-ink dark:text-off-white">No blockers</span>
+                </div>
+              </div>
             </div>
-          ))}
 
-          {/* Quick Prompt Suggestions */}
-          <div className="pt-2 space-y-2">
-            <button
-              onClick={() => handleAiSend('Summarise my unread messages')}
-              className="w-full text-left px-3 py-2 rounded-xl border border-stone/40 dark:border-stone/20 bg-white/50 dark:bg-stone/10 hover:bg-stone/20 transition-colors font-mono text-[11px] text-ink dark:text-off-white"
-            >
-              Summarise my unread messages
-            </button>
-            <button
-              onClick={() => handleAiSend('What needs my attention today?')}
-              className="w-full text-left px-3 py-2 rounded-xl border border-stone/40 dark:border-stone/20 bg-white/50 dark:bg-stone/10 hover:bg-stone/20 transition-colors font-mono text-[11px] text-ink dark:text-off-white"
-            >
-              What needs my attention today?
-            </button>
-            <button
-              onClick={() => handleAiSend('Draft the 2pm debrief agenda')}
-              className="w-full text-left px-3 py-2 rounded-xl border border-stone/40 dark:border-stone/20 bg-white/50 dark:bg-stone/10 hover:bg-stone/20 transition-colors font-mono text-[11px] text-ink dark:text-off-white"
-            >
-              Draft the 2pm debrief agenda
-            </button>
-          </div>
-
-          {/* Channel Context Card */}
-          <div className="p-3.5 rounded-xl border border-stone/40 dark:border-stone/20 bg-white/60 dark:bg-stone/10 space-y-2 mt-4">
-            <div className="font-mono text-[10px] uppercase tracking-widest text-ink-4 font-semibold">CHANNEL CONTEXT</div>
-            <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
-              <span className="px-2 py-1 rounded bg-stone/20 text-ink dark:text-off-white">6 active tasks</span>
-              <span className="px-2 py-1 rounded bg-stone/20 text-ink dark:text-off-white">2 PRs open</span>
-              <span className="px-2 py-1 rounded bg-stone/20 text-ink dark:text-off-white">Sprint: Week 12</span>
-              <span className="px-2 py-1 rounded bg-stone/20 text-ink dark:text-off-white">No blockers</span>
+            {/* Kairos Input */}
+            <div className="p-3 border-t border-stone/30 dark:border-stone/20 bg-white/40 dark:bg-stone/10">
+              <div className="relative flex items-center">
+                <input
+                  type="text"
+                  placeholder="+ Ask Kairos anything..."
+                  value={aiInputText}
+                  onChange={(e) => setAiInputText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAiSend();
+                    }
+                  }}
+                  className="w-full bg-white dark:bg-ink-2 border border-stone/40 dark:border-stone/20 rounded-xl px-3 py-2 pr-9 text-xs font-mono outline-none text-ink dark:text-white placeholder:text-ink-4"
+                />
+                <button
+                  onClick={() => handleAiSend()}
+                  className="absolute right-1.5 w-6 h-6 rounded-lg bg-[#556970] text-white flex items-center justify-center hover:bg-[#3E4F55] transition-colors"
+                >
+                  <Send className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-
-        {/* Kairos Input */}
-        <div className="p-3 border-t border-stone/30 dark:border-stone/20 bg-white/40 dark:bg-stone/10">
-          <div className="relative flex items-center">
-            <input
-              type="text"
-              placeholder="+ Ask Kairos anything..."
-              value={aiInputText}
-              onChange={(e) => setAiInputText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAiSend();
-                }
-              }}
-              className="w-full bg-white dark:bg-ink-2 border border-stone/40 dark:border-stone/20 rounded-xl px-3 py-2 pr-9 text-xs font-mono outline-none text-ink dark:text-white placeholder:text-ink-4"
-            />
-            <button
-              onClick={() => handleAiSend()}
-              className="absolute right-1.5 w-6 h-6 rounded-lg bg-[#556970] text-white flex items-center justify-center hover:bg-[#3E4F55] transition-colors"
-            >
-              <Send className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-        </div>
         </>
       )}
     </div>

@@ -24,7 +24,7 @@ interface Role {
 }
 
 const PAGE_SIZE = 8;
-const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
 
 function RoleEditor({
   roleId,
@@ -212,15 +212,13 @@ function RoleEditor({
                               <label
                                 key={p.id}
                                 onClick={() => togglePermission(p.id)}
-                                className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors text-xs font-mono select-none ${
-                                  checked
+                                className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors text-xs font-mono select-none ${checked
                                     ? 'bg-olive/10 border-olive text-ink dark:text-off-white shadow-sm'
                                     : 'bg-white dark:bg-[#1E2327] border-stone/30 dark:border-stone/20 text-ink-4 hover:border-stone'
-                                }`}
+                                  }`}
                               >
-                                <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
-                                  checked ? 'bg-olive border-olive text-white' : 'border-stone'
-                                }`}>
+                                <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${checked ? 'bg-olive border-olive text-white' : 'border-stone'
+                                  }`}>
                                   {checked && <Check className="w-3 h-3 stroke-[3]" />}
                                 </div>
                                 <span className="capitalize">{p.name.replace(/_/g, ' ')}</span>
@@ -505,9 +503,8 @@ export function AdminRolesDashboard() {
               </button>
               {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
                 <button key={p} onClick={() => setPage(p)}
-                  className={`h-7 w-7 rounded font-mono text-[11px] flex items-center justify-center transition-colors ${
-                    p === page ? 'bg-slate-dark dark:bg-olive text-white' : 'text-ink-4 hover:bg-fog dark:hover:bg-stone/20 hover:text-ink dark:hover:text-off-white'
-                  }`}
+                  className={`h-7 w-7 rounded font-mono text-[11px] flex items-center justify-center transition-colors ${p === page ? 'bg-slate-dark dark:bg-olive text-white' : 'text-ink-4 hover:bg-fog dark:hover:bg-stone/20 hover:text-ink dark:hover:text-off-white'
+                    }`}
                 >{p}</button>
               ))}
               <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}

@@ -10,7 +10,7 @@ import api from '@/lib/api';
 const getAvatarUrl = (url?: string | null) => {
   if (!url) return null;
   if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002/api').replace('/api', '');
+  const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace('/api', '');
   return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
 };
 
@@ -36,7 +36,7 @@ export function StaffMeetTheTeamDashboard() {
             const role = u.job_title || (Array.isArray(u.roles) && u.roles.length > 0 ? u.roles.join(', ') : 'Team Member');
             const rawDept = u.department?.trim() || 'General';
             const department = rawDept.toUpperCase();
-            
+
             const initials = `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase() || name.slice(0, 2).toUpperCase() || 'U';
             const bg = bgOptions[idx % bgOptions.length];
             const quote = u.ask_me_about ? `Ask me about ${u.ask_me_about}` : u.bio || 'Happy to collaborate and help anytime!';
@@ -69,9 +69,9 @@ export function StaffMeetTheTeamDashboard() {
   const filteredMembers = teamMembers.filter((member) => {
     const matchesCategory = activeCategory === 'ALL' || member.category === activeCategory;
     const matchesSearch = member.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          member.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          member.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          member.email.toLowerCase().includes(searchQuery.toLowerCase());
+      member.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      member.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      member.email.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesSearch;
   });
 
@@ -116,13 +116,13 @@ export function StaffMeetTheTeamDashboard() {
             </div>
 
             <div className="flex items-center gap-3 shrink-0 self-end md:self-center">
-              <button 
+              <button
                 onClick={() => router.push('/dashboard/staff/messages')}
                 className="bg-olive hover:bg-olive-dark text-white font-mono text-xs uppercase tracking-wider px-5 py-2.5 rounded-lg font-medium transition-colors shadow-xs"
               >
                 MESSAGE
               </button>
-              <button 
+              <button
                 onClick={() => router.push('/dashboard/staff/calendar')}
                 className="border border-stone/80 dark:border-stone/30 text-ink/70 dark:text-off-white/70 hover:text-ink dark:hover:text-off-white font-mono text-xs uppercase tracking-wider px-4 py-2.5 rounded-lg font-medium transition-colors"
               >
@@ -151,11 +151,10 @@ export function StaffMeetTheTeamDashboard() {
               <button
                 key={cat}
                 onClick={() => setActiveCategory(cat)}
-                className={`font-mono text-[11px] uppercase tracking-wider px-4 py-2 rounded-full transition-all shrink-0 ${
-                  activeCategory === cat
+                className={`font-mono text-[11px] uppercase tracking-wider px-4 py-2 rounded-full transition-all shrink-0 ${activeCategory === cat
                     ? 'bg-slate-dark dark:bg-olive text-white font-semibold shadow-xs'
                     : 'bg-white dark:bg-[#1A1F22] text-ink-4 border border-stone/60 dark:border-stone/20 hover:text-ink dark:hover:text-off-white hover:border-slate'
-                }`}
+                  }`}
               >
                 {cat}
               </button>
@@ -217,7 +216,7 @@ export function StaffMeetTheTeamDashboard() {
                           </p>
                         </div>
 
-                        <button 
+                        <button
                           onClick={() => router.push('/dashboard/staff/messages')}
                           className="w-full border border-stone/80 dark:border-stone/30 text-ink-4 hover:text-ink dark:hover:text-off-white hover:border-slate transition-colors font-mono text-[10px] uppercase px-3 py-2 rounded-lg tracking-wider font-semibold cursor-pointer"
                         >

@@ -17,7 +17,7 @@ const ONBOARDING_STORAGE_KEY = 'kaizen_staff_onboarding_state';
 const getAvatarUrl = (url?: string | null) => {
   if (!url) return null;
   if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002/api').replace('/api', '');
+  const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace('/api', '');
   return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
 };
 
@@ -428,13 +428,12 @@ export function StaffDashboard() {
                 {onboardingTasks.map((t) => (
                   <div
                     key={t.step}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      t.status === 'completed'
+                    className={`h-1.5 rounded-full transition-all duration-300 ${t.status === 'completed'
                         ? 'bg-[#47B881]'
                         : t.status === 'active'
-                        ? 'bg-[#ABA944]'
-                        : 'bg-stone/50 dark:bg-slate-700/60'
-                    }`}
+                          ? 'bg-[#ABA944]'
+                          : 'bg-stone/50 dark:bg-slate-700/60'
+                      }`}
                   />
                 ))}
               </div>

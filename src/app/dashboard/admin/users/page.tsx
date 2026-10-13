@@ -125,8 +125,8 @@ function ComplianceDrawer({ user, compliance, onClose }: ComplianceDrawerProps) 
           <div className="bg-white dark:bg-[#1A1F22] px-4 py-2.5 rounded-xl border border-stone/60 dark:border-stone/20 shadow-2xs text-center">
             <p className="text-[10px] uppercase text-ink-4 tracking-wider mb-0.5">Compliance</p>
             <p className={`text-xl font-bold ${!compliance || compliance.total_assigned === 0 ? 'text-ink-4' :
-                compliance.compliance_rate === 100 ? 'text-emerald-600' :
-                  compliance.compliance_rate >= 50 ? 'text-amber-600' : 'text-rose-600'
+              compliance.compliance_rate === 100 ? 'text-emerald-600' :
+                compliance.compliance_rate >= 50 ? 'text-amber-600' : 'text-rose-600'
               }`}>
               {!compliance || compliance.total_assigned === 0 ? '100%' : `${compliance.compliance_rate}%`}
             </p>
@@ -223,7 +223,7 @@ function ComplianceDrawer({ user, compliance, onClose }: ComplianceDrawerProps) 
 }
 
 const PAGE_SIZE = 8;
-const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
 
 // ── Time helpers for Working Hours dropdowns ────────────────────────────────
 /** Format "HH:MM" (24-hr) → "9:00 AM" / "12:00 PM" etc. */
@@ -1454,8 +1454,8 @@ export function UsersContent() {
                           onClick={() => togglePolicyCategory(category)}
                           disabled={sendingInvite}
                           className={`font-mono text-[11px] uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 disabled:opacity-50 ${checked
-                              ? 'bg-slate-dark text-white border-slate-dark shadow-xs font-medium'
-                              : 'bg-white text-ink-3 border-stone/60 hover:text-ink hover:border-slate'
+                            ? 'bg-slate-dark text-white border-slate-dark shadow-xs font-medium'
+                            : 'bg-white text-ink-3 border-stone/60 hover:text-ink hover:border-slate'
                             }`}
                         >
                           {checked && <Check className="w-3.5 h-3.5" />}
@@ -1482,8 +1482,8 @@ export function UsersContent() {
                           onClick={() => toggleInviteCalendar(cal.id)}
                           disabled={sendingInvite}
                           className={`font-mono text-[11px] uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 disabled:opacity-50 ${checked
-                              ? 'bg-slate-dark dark:bg-slate-dark/80 text-white border-slate-dark shadow-xs font-medium'
-                              : 'bg-white dark:bg-ink-2 text-ink-3 dark:text-ink-4 border-stone/60 dark:border-stone/20 hover:text-ink hover:border-slate'
+                            ? 'bg-slate-dark dark:bg-slate-dark/80 text-white border-slate-dark shadow-xs font-medium'
+                            : 'bg-white dark:bg-ink-2 text-ink-3 dark:text-ink-4 border-stone/60 dark:border-stone/20 hover:text-ink hover:border-slate'
                             }`}
                         >
                           <span className="w-2 h-2 rounded-full mr-1" style={{ backgroundColor: cal.color || '#10b981' }} />

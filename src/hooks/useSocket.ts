@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 
-const SOCKET_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002/api').replace(/\/api\/?$/, '');
+const SOCKET_URL = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace(/\/api\/?$/, '');
 
 export function useSocket(userId?: string) {
   const [socket, setSocket] = useState<Socket | null>(null);

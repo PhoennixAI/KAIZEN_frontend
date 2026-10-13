@@ -81,9 +81,8 @@ function LeftPanel({ isInvite }: { isInvite: boolean }) {
 function Condition({ ok, label }: { ok: boolean; label: string }) {
   return (
     <div className="flex items-center gap-2">
-      <span className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-        ok ? 'bg-[#5A7A52] border-[#5A7A52]' : 'bg-transparent border-stone'
-      }`}>
+      <span className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 transition-all duration-200 ${ok ? 'bg-[#5A7A52] border-[#5A7A52]' : 'bg-transparent border-stone'
+        }`}>
         {ok && (
           <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 12 12" fill="none">
             <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
@@ -108,7 +107,7 @@ function InviteRegisterForm({ inviteToken, inviteEmail: emailFromUrl }: { invite
   // If email wasn't in the URL, fetch it from the token
   useEffect(() => {
     if (emailFromUrl || !inviteToken) return;
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002/api';
+    const apiBase = process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api';
     fetch(`${apiBase}/auth/invite/${inviteToken}`, {
       headers: { 'Content-Type': 'application/json' }
     })
@@ -118,7 +117,7 @@ function InviteRegisterForm({ inviteToken, inviteEmail: emailFromUrl }: { invite
           setInviteEmail(data.data.email);
         }
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setEmailLoading(false));
   }, [inviteToken, emailFromUrl]);
 
@@ -128,9 +127,9 @@ function InviteRegisterForm({ inviteToken, inviteEmail: emailFromUrl }: { invite
 
   const password = watch('password', '');
   const conditions = [
-    { label: 'At least 8 characters',          ok: password.length >= 8 },
-    { label: 'At least one number',            ok: /[0-9]/.test(password) },
-    { label: 'At least one uppercase letter',  ok: /[A-Z]/.test(password) },
+    { label: 'At least 8 characters', ok: password.length >= 8 },
+    { label: 'At least one number', ok: /[0-9]/.test(password) },
+    { label: 'At least one uppercase letter', ok: /[A-Z]/.test(password) },
     { label: 'At least one special character', ok: /[^A-Za-z0-9]/.test(password) },
   ];
 

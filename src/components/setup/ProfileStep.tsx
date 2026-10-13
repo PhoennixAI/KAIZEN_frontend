@@ -24,7 +24,7 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
           setLastName(res.data.data.user.last_name || '');
           const rawAvatar = res.data.data.user.avatar_url || null;
           if (rawAvatar) {
-            const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
+            const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
             setAvatarUrl(rawAvatar.startsWith('http') ? rawAvatar : `${baseUrl}${rawAvatar}`);
           } else {
             setAvatarUrl(null);
@@ -51,7 +51,7 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
       });
       if (res.data?.success) {
         // Construct full URL since backend serves from /uploads
-        const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
+        const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
         setAvatarUrl(`${baseUrl}${res.data.avatar_url}`);
       }
     } catch (err) {
@@ -89,14 +89,14 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
         </div>
         <div>
           <span className="input-label block mb-1">Photo or Initials</span>
-          <input 
-            type="file" 
-            ref={fileInputRef} 
-            onChange={handleFileChange} 
-            accept="image/*" 
-            className="hidden" 
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            accept="image/*"
+            className="hidden"
           />
-          <button 
+          <button
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
             className="h-9 px-4 border border-slate/20 rounded-md text-xs font-mono uppercase tracking-wider text-slate-dark dark:text-slate-light hover:bg-white dark:hover:bg-ink-2 transition-colors bg-[#F7F6F2] dark:bg-ink-2 shadow-xs mb-1.5 disabled:opacity-50"
@@ -110,18 +110,18 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 mb-6">
         <div>
           <label className="input-label">First Name</label>
-          <input 
-            type="text" 
-            className="input-field w-full shadow-xs bg-white dark:bg-[#1C2124] border-olive/30 focus:border-olive" 
+          <input
+            type="text"
+            className="input-field w-full shadow-xs bg-white dark:bg-[#1C2124] border-olive/30 focus:border-olive"
             value={firstName}
             onChange={e => setFirstName(e.target.value)}
           />
         </div>
         <div>
           <label className="input-label">Last Name</label>
-          <input 
-            type="text" 
-            className="input-field w-full shadow-xs bg-white dark:bg-[#1C2124] border-olive/30 focus:border-olive" 
+          <input
+            type="text"
+            className="input-field w-full shadow-xs bg-white dark:bg-[#1C2124] border-olive/30 focus:border-olive"
             value={lastName}
             onChange={e => setLastName(e.target.value)}
           />
@@ -130,9 +130,9 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
 
       <div className="mb-6">
         <label className="input-label">Email</label>
-        <input 
-          type="email" 
-          className="input-field w-full bg-slate-100 dark:bg-ink-2 opacity-60 cursor-not-allowed" 
+        <input
+          type="email"
+          className="input-field w-full bg-slate-100 dark:bg-ink-2 opacity-60 cursor-not-allowed"
           value={user?.email || ''}
           disabled
         />
@@ -141,18 +141,18 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 mb-6">
         <div>
           <label className="input-label">Job Title</label>
-          <input 
-            type="text" 
-            className="input-field w-full bg-slate-100 dark:bg-ink-2 opacity-60 cursor-not-allowed" 
+          <input
+            type="text"
+            className="input-field w-full bg-slate-100 dark:bg-ink-2 opacity-60 cursor-not-allowed"
             value={user?.job_title || ''}
             disabled
           />
         </div>
         <div>
           <label className="input-label">Department</label>
-          <input 
-            type="text" 
-            className="input-field w-full bg-slate-100 dark:bg-ink-2 opacity-60 cursor-not-allowed" 
+          <input
+            type="text"
+            className="input-field w-full bg-slate-100 dark:bg-ink-2 opacity-60 cursor-not-allowed"
             value={user?.department || ''}
             disabled
           />
@@ -168,13 +168,13 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-4 sm:gap-6 border-t border-slate/10 pt-6 mt-10">
-        <button 
+        <button
           onClick={handleContinue}
           className="btn-primary px-8 w-full sm:w-auto justify-center"
         >
           Continue <span>→</span>
         </button>
-        <button 
+        <button
           onClick={onNext}
           className="text-slate hover:text-slate-dark dark:hover:text-slate-light font-body text-sm sm:text-base italic transition-colors text-center w-full sm:w-auto"
         >

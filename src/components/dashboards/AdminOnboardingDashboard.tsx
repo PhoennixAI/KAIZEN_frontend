@@ -18,7 +18,7 @@ interface OnboardingProfile {
 }
 
 const PAGE_SIZE = 8;
-const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
 
 function OnboardingProfileModal({
   isOpen, onClose, profileId, token, onSave
@@ -96,10 +96,10 @@ function OnboardingProfileModal({
     }
 
     setSaving(true);
-    
+
     const payload = {
       ...formData,
-      working_hours: formData.working_hours_start && formData.working_hours_end 
+      working_hours: formData.working_hours_start && formData.working_hours_end
         ? `${formData.working_hours_start} - ${formData.working_hours_end}`
         : ''
     };
@@ -395,73 +395,73 @@ export function AdminOnboardingDashboard() {
         <div className="overflow-x-auto w-full flex-1">
           <table className="w-full text-sm">
             <thead>
-            <tr className="border-b border-stone/60 dark:border-stone/20 bg-fog dark:bg-[#22282C]">
-              <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4">Name</th>
-              <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden sm:table-cell">Description</th>
-              <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden lg:table-cell">Video Link</th>
-              <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden lg:table-cell">Created</th>
-              <th className="px-5 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              Array.from({ length: 4 }).map((_, i) => (
-                <tr key={i} className="border-b border-stone/30 dark:border-stone/20">
-                  <td className="px-5 py-4"><div className="h-4 bg-stone/40 rounded animate-pulse w-24" /></td>
-                  <td className="px-5 py-4 hidden sm:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-40" /></td>
-                  <td className="px-5 py-4 hidden lg:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-32" /></td>
-                  <td className="px-5 py-4 hidden lg:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-20" /></td>
-                  <td className="px-5 py-4" />
-                </tr>
-              ))
-            ) : paginated.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="py-16 text-center">
-                  <Layers className="w-8 h-8 text-stone mx-auto mb-3" />
-                  <p className="font-mono text-xs uppercase tracking-wider text-ink-4">
-                    {search ? 'No profiles match your search' : 'No onboarding profiles created yet'}
-                  </p>
-                </td>
+              <tr className="border-b border-stone/60 dark:border-stone/20 bg-fog dark:bg-[#22282C]">
+                <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4">Name</th>
+                <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden sm:table-cell">Description</th>
+                <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden lg:table-cell">Video Link</th>
+                <th className="text-left px-5 py-3 font-mono text-[10px] uppercase tracking-wider text-ink-4 hidden lg:table-cell">Created</th>
+                <th className="px-5 py-3" />
               </tr>
-            ) : (
-              paginated.map((profile, idx) => (
-                <tr key={profile.id}
-                  className={`border-b border-stone/30 dark:border-stone/20 last:border-0 hover:bg-fog/50 dark:hover:bg-slate-dark/30 transition-colors ${idx % 2 === 0 ? 'bg-white dark:bg-[#1A1F22]' : 'bg-fog/20 dark:bg-[#1E2327]'}`}
-                >
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg bg-olive/10 flex items-center justify-center shrink-0">
-                        <Layers className="w-3.5 h-3.5 text-olive" />
+            </thead>
+            <tbody>
+              {loading ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <tr key={i} className="border-b border-stone/30 dark:border-stone/20">
+                    <td className="px-5 py-4"><div className="h-4 bg-stone/40 rounded animate-pulse w-24" /></td>
+                    <td className="px-5 py-4 hidden sm:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-40" /></td>
+                    <td className="px-5 py-4 hidden lg:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-32" /></td>
+                    <td className="px-5 py-4 hidden lg:table-cell"><div className="h-4 bg-stone/40 rounded animate-pulse w-20" /></td>
+                    <td className="px-5 py-4" />
+                  </tr>
+                ))
+              ) : paginated.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-16 text-center">
+                    <Layers className="w-8 h-8 text-stone mx-auto mb-3" />
+                    <p className="font-mono text-xs uppercase tracking-wider text-ink-4">
+                      {search ? 'No profiles match your search' : 'No onboarding profiles created yet'}
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                paginated.map((profile, idx) => (
+                  <tr key={profile.id}
+                    className={`border-b border-stone/30 dark:border-stone/20 last:border-0 hover:bg-fog/50 dark:hover:bg-slate-dark/30 transition-colors ${idx % 2 === 0 ? 'bg-white dark:bg-[#1A1F22]' : 'bg-fog/20 dark:bg-[#1E2327]'}`}
+                  >
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-lg bg-olive/10 flex items-center justify-center shrink-0">
+                          <Layers className="w-3.5 h-3.5 text-olive" />
+                        </div>
+                        <div className="font-body font-medium text-ink dark:text-off-white capitalize">{profile.name}</div>
                       </div>
-                      <div className="font-body font-medium text-ink dark:text-off-white capitalize">{profile.name}</div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-4 text-ink-4 text-xs font-mono hidden sm:table-cell max-w-[200px] truncate">
-                    {profile.description || <span className="text-stone">—</span>}
-                  </td>
-                  <td className="px-5 py-4 text-ink-4 text-xs font-mono hidden lg:table-cell max-w-[150px] truncate">
-                    {profile.video_link ? (
-                       <a href={profile.video_link} target="_blank" rel="noreferrer" className="text-olive hover:underline flex items-center gap-1">
-                         <Video className="w-3 h-3" /> Video
-                       </a>
-                    ) : <span className="text-stone">—</span>}
-                  </td>
-                  <td className="px-5 py-4 hidden lg:table-cell">
-                    <span className="font-mono text-[11px] text-ink-4">
-                      {new Date(profile.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex items-center justify-end gap-1">
-                      {user.permissions?.includes('edit_onboarding') && (
+                    </td>
+                    <td className="px-5 py-4 text-ink-4 text-xs font-mono hidden sm:table-cell max-w-[200px] truncate">
+                      {profile.description || <span className="text-stone">—</span>}
+                    </td>
+                    <td className="px-5 py-4 text-ink-4 text-xs font-mono hidden lg:table-cell max-w-[150px] truncate">
+                      {profile.video_link ? (
+                        <a href={profile.video_link} target="_blank" rel="noreferrer" className="text-olive hover:underline flex items-center gap-1">
+                          <Video className="w-3 h-3" /> Video
+                        </a>
+                      ) : <span className="text-stone">—</span>}
+                    </td>
+                    <td className="px-5 py-4 hidden lg:table-cell">
+                      <span className="font-mono text-[11px] text-ink-4">
+                        {new Date(profile.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="flex items-center justify-end gap-1">
+                        {user.permissions?.includes('edit_onboarding') && (
                           <button onClick={() => { setSelectedProfileId(profile.id); setModalOpen(true); }}
                             className="btn-ghost h-8 w-8 px-0 rounded-lg flex items-center justify-center text-ink-4 hover:text-ink dark:hover:text-off-white"
                             title="Edit profile"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
-                      )}
-                      {user.permissions?.includes('delete_onboarding') && (
+                        )}
+                        {user.permissions?.includes('delete_onboarding') && (
                           <button onClick={() => handleDelete(profile.id, profile.name)}
                             disabled={deletingId === profile.id}
                             className="btn-destructive h-8 w-8 px-0 rounded-lg flex items-center justify-center disabled:opacity-40"
@@ -471,14 +471,14 @@ export function AdminOnboardingDashboard() {
                               ? <span className="w-3.5 h-3.5 border-2 border-red-400 border-t-transparent rounded-full animate-spin" />
                               : <Trash2 className="w-3.5 h-3.5" />}
                           </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
 
         {/* Pagination footer */}
@@ -496,9 +496,8 @@ export function AdminOnboardingDashboard() {
               </button>
               {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
                 <button key={p} onClick={() => setPage(p)}
-                  className={`h-7 w-7 rounded font-mono text-[11px] flex items-center justify-center transition-colors ${
-                    p === page ? 'bg-slate-dark dark:bg-olive text-white' : 'text-ink-4 hover:bg-fog dark:hover:bg-stone/20 hover:text-ink dark:hover:text-off-white'
-                  }`}
+                  className={`h-7 w-7 rounded font-mono text-[11px] flex items-center justify-center transition-colors ${p === page ? 'bg-slate-dark dark:bg-olive text-white' : 'text-ink-4 hover:bg-fog dark:hover:bg-stone/20 hover:text-ink dark:hover:text-off-white'
+                    }`}
                 >{p}</button>
               ))}
               <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}

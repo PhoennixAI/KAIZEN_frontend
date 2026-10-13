@@ -19,8 +19,8 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
       const base64Url = token.split('.')[1];
       const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
       const padded = base64.padEnd(base64.length + (4 - base64.length % 4) % 4, '=');
-      const jsonPayload = decodeURIComponent(atob(padded).split('').map(function(c) {
-          return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      const jsonPayload = decodeURIComponent(atob(padded).split('').map(function (c) {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
       }).join(''));
       const payload = JSON.parse(jsonPayload);
 
@@ -38,10 +38,10 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
       const userPermissions: string[] = payload.permissions || [];
 
       // Check role requirement (admin, staff, member, user all allowed on staff views)
-      const hasRole = !expectedRole || 
-                     userRoles.includes('admin') || 
-                     userRoles.includes(expectedRole) || 
-                     (expectedRole === 'staff' && (userRoles.includes('member') || userRoles.includes('user')));
+      const hasRole = !expectedRole ||
+        userRoles.includes('admin') ||
+        userRoles.includes(expectedRole) ||
+        (expectedRole === 'staff' && (userRoles.includes('member') || userRoles.includes('user')));
 
       if (expectedRole && !hasRole) {
         console.warn(`[useAuthUser] Redirecting: missing role. Expected: ${expectedRole}, UserRoles:`, userRoles);
@@ -75,12 +75,12 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
           if (u) {
             const freshRoles = u.roles || [];
             const freshPermissions = u.permissions || [];
-            
+
             // Re-check role requirement with fresh data
-            const freshHasRole = !expectedRole || 
-                                freshRoles.includes('admin') || 
-                                freshRoles.includes(expectedRole) || 
-                                (expectedRole === 'staff' && (freshRoles.includes('member') || freshRoles.includes('user')));
+            const freshHasRole = !expectedRole ||
+              freshRoles.includes('admin') ||
+              freshRoles.includes(expectedRole) ||
+              (expectedRole === 'staff' && (freshRoles.includes('member') || freshRoles.includes('user')));
 
             if (expectedRole && !freshHasRole) {
               console.warn(`[useAuthUser] Fresh data missing role. Expected: ${expectedRole}, UserRoles:`, freshRoles);
@@ -115,7 +115,7 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
 
             // Build avatar URL (backend path relative to API base)
             const avatarPath = u.avatar_url || null;
-            const apiBase2 = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
+            const apiBase2 = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
             const fullAvatarUrl = avatarPath
               ? (avatarPath.startsWith('http') ? avatarPath : `${apiBase2}${avatarPath}`)
               : null;
@@ -129,7 +129,7 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
         .catch(() => { /* silently ignore — we already rendered with fallback */ });
 
     } catch { router.push('/login'); }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expectedRole, expectedPermission, pathname]);
 
   return user;

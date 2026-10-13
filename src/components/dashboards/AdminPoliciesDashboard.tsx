@@ -30,7 +30,7 @@ export function AdminPoliciesDashboard() {
   const [formSignature, setFormSignature] = useState(true);
   const [formIsPublished, setFormIsPublished] = useState(false);
 
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+  const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
 
   const reloadAdminPolicies = useCallback(async () => {
     try {
@@ -261,113 +261,113 @@ export function AdminPoliciesDashboard() {
         {/* Policy Table */}
         <div className="bg-white dark:bg-[#1A1F22] rounded-xl border border-stone/60 dark:border-stone/20 overflow-hidden shadow-xs">
           <div className="overflow-x-auto w-full">
-          {loading ? (
-            <div className="p-8 text-center font-mono text-xs text-ink-4">Loading policy records...</div>
-          ) : filtered.length === 0 ? (
-            <div className="p-8 text-center font-mono text-xs text-ink-4">No policy documents found.</div>
-          ) : (
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-fog/60 dark:bg-[#22282C] border-b border-stone/60 dark:border-stone/20 font-mono text-[10px] uppercase tracking-wider text-ink-4">
-                  <th className="py-3 px-4">Document Title</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4">Read Time</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Signature Required</th>
-                  <th className="py-3 px-4">Signatures</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone/40 dark:divide-stone/20 font-body text-xs">
-                {Object.entries(
-                  filtered.reduce((acc, p) => {
-                    const cat = p.category || 'UNCATEGORIZED';
-                    if (!acc[cat]) acc[cat] = [];
-                    acc[cat].push(p);
-                    return acc;
-                  }, {} as Record<string, PolicyItem[]>)
-                ).map(([cat, pols]) => (
-                  <React.Fragment key={cat}>
-                    <tr className="bg-stone/5 dark:bg-[#1E2327]">
-                      <td colSpan={6} className="py-2 px-4 font-mono text-[10px] uppercase tracking-widest text-ink-4 dark:text-off-white/60 font-semibold border-b border-stone/20">
-                        {cat}
-                      </td>
-                    </tr>
-                    {pols.map(p => {
-                      const stat = analytics.find(a => a.id === p.id);
-                      return (
-                        <tr key={p.id} className="hover:bg-fog/30 dark:hover:bg-slate-dark/30 transition-colors">
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold text-ink dark:text-off-white">{p.title}</div>
-                            <div className="font-mono text-[10px] text-ink-4 truncate max-w-xs">{p.summary}</div>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-[10px] text-ink-4 uppercase">{p.category}</td>
-                          <td className="py-3.5 px-4 font-mono text-[10px] text-ink-4">{p.read_time_minutes} min</td>
-                          <td className="py-3.5 px-4">
-                            <span className={`font-mono text-[9px] uppercase px-2 py-0.5 rounded font-semibold ${p.is_published ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400' : 'bg-stone/20 text-ink-4'}`}>
-                              {p.is_published ? 'PUBLISHED' : 'DRAFT'}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            {p.requires_signature ? (
-                              <span className="bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400 font-mono text-[9px] uppercase px-2 py-0.5 rounded font-semibold">
-                                YES (REQUIRED)
+            {loading ? (
+              <div className="p-8 text-center font-mono text-xs text-ink-4">Loading policy records...</div>
+            ) : filtered.length === 0 ? (
+              <div className="p-8 text-center font-mono text-xs text-ink-4">No policy documents found.</div>
+            ) : (
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-fog/60 dark:bg-[#22282C] border-b border-stone/60 dark:border-stone/20 font-mono text-[10px] uppercase tracking-wider text-ink-4">
+                    <th className="py-3 px-4">Document Title</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Read Time</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Signature Required</th>
+                    <th className="py-3 px-4">Signatures</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone/40 dark:divide-stone/20 font-body text-xs">
+                  {Object.entries(
+                    filtered.reduce((acc, p) => {
+                      const cat = p.category || 'UNCATEGORIZED';
+                      if (!acc[cat]) acc[cat] = [];
+                      acc[cat].push(p);
+                      return acc;
+                    }, {} as Record<string, PolicyItem[]>)
+                  ).map(([cat, pols]) => (
+                    <React.Fragment key={cat}>
+                      <tr className="bg-stone/5 dark:bg-[#1E2327]">
+                        <td colSpan={6} className="py-2 px-4 font-mono text-[10px] uppercase tracking-widest text-ink-4 dark:text-off-white/60 font-semibold border-b border-stone/20">
+                          {cat}
+                        </td>
+                      </tr>
+                      {pols.map(p => {
+                        const stat = analytics.find(a => a.id === p.id);
+                        return (
+                          <tr key={p.id} className="hover:bg-fog/30 dark:hover:bg-slate-dark/30 transition-colors">
+                            <td className="py-3.5 px-4">
+                              <div className="font-semibold text-ink dark:text-off-white">{p.title}</div>
+                              <div className="font-mono text-[10px] text-ink-4 truncate max-w-xs">{p.summary}</div>
+                            </td>
+                            <td className="py-3.5 px-4 font-mono text-[10px] text-ink-4 uppercase">{p.category}</td>
+                            <td className="py-3.5 px-4 font-mono text-[10px] text-ink-4">{p.read_time_minutes} min</td>
+                            <td className="py-3.5 px-4">
+                              <span className={`font-mono text-[9px] uppercase px-2 py-0.5 rounded font-semibold ${p.is_published ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400' : 'bg-stone/20 text-ink-4'}`}>
+                                {p.is_published ? 'PUBLISHED' : 'DRAFT'}
                               </span>
-                            ) : (
-                              <span className="bg-fog dark:bg-slate-dark text-ink-4 dark:text-off-white font-mono text-[9px] uppercase px-2 py-0.5 rounded">
-                                NO
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-xs text-ink dark:text-off-white">
-                            {stat ? `${Math.round((stat.total_signatures / (stat.total_users || 1)) * 100)}%` : '0%'}
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              {user?.permissions.includes('edit_policy') && (
-                                <button
-                                  onClick={async () => {
-                                    const token = localStorage.getItem('kaizen_access_token');
-                                    await fetch(`${apiBase}/policies/${p.id}`, {
-                                      method: 'PUT',
-                                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                                      body: JSON.stringify({ ...p, is_published: !p.is_published })
-                                    });
-                                    reloadAdminPolicies();
-                                  }}
-                                  className="px-2 py-1 bg-stone/10 hover:bg-stone/20 dark:hover:bg-stone/5 text-[10px] font-mono rounded text-ink-4 uppercase"
-                                >
-                                  {p.is_published ? 'Unpublish' : 'Publish'}
-                                </button>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              {p.requires_signature ? (
+                                <span className="bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400 font-mono text-[9px] uppercase px-2 py-0.5 rounded font-semibold">
+                                  YES (REQUIRED)
+                                </span>
+                              ) : (
+                                <span className="bg-fog dark:bg-slate-dark text-ink-4 dark:text-off-white font-mono text-[9px] uppercase px-2 py-0.5 rounded">
+                                  NO
+                                </span>
                               )}
-                              {user?.permissions.includes('edit_policy') && (
-                                <button
-                                  onClick={() => handleOpenEdit(p)}
-                                  className="p-1.5 text-ink-4 hover:text-slate-dark dark:hover:text-off-white transition-colors"
-                                  title="Edit policy"
-                                >
-                                  <Edit3 className="w-4 h-4" />
-                                </button>
-                              )}
-                              {user?.permissions.includes('delete_policy') && (
-                                <button
-                                  onClick={() => handleDelete(p.id)}
-                                  className="p-1.5 text-ink-4 hover:text-red-600 transition-colors"
-                                  title="Delete policy"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </table>
-          )}
+                            </td>
+                            <td className="py-3.5 px-4 font-mono text-xs text-ink dark:text-off-white">
+                              {stat ? `${Math.round((stat.total_signatures / (stat.total_users || 1)) * 100)}%` : '0%'}
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                {user?.permissions.includes('edit_policy') && (
+                                  <button
+                                    onClick={async () => {
+                                      const token = localStorage.getItem('kaizen_access_token');
+                                      await fetch(`${apiBase}/policies/${p.id}`, {
+                                        method: 'PUT',
+                                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                        body: JSON.stringify({ ...p, is_published: !p.is_published })
+                                      });
+                                      reloadAdminPolicies();
+                                    }}
+                                    className="px-2 py-1 bg-stone/10 hover:bg-stone/20 dark:hover:bg-stone/5 text-[10px] font-mono rounded text-ink-4 uppercase"
+                                  >
+                                    {p.is_published ? 'Unpublish' : 'Publish'}
+                                  </button>
+                                )}
+                                {user?.permissions.includes('edit_policy') && (
+                                  <button
+                                    onClick={() => handleOpenEdit(p)}
+                                    className="p-1.5 text-ink-4 hover:text-slate-dark dark:hover:text-off-white transition-colors"
+                                    title="Edit policy"
+                                  >
+                                    <Edit3 className="w-4 h-4" />
+                                  </button>
+                                )}
+                                {user?.permissions.includes('delete_policy') && (
+                                  <button
+                                    onClick={() => handleDelete(p.id)}
+                                    className="p-1.5 text-ink-4 hover:text-red-600 transition-colors"
+                                    title="Delete policy"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       </div>

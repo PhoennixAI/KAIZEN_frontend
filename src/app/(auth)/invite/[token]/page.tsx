@@ -20,7 +20,7 @@ export default function InvitePage() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-        const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002/api';
+        const apiBase = process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api';
         const res = await fetch(`${apiBase}/auth/invite/${token}`, {
           signal: controller.signal,
           headers: { 'Content-Type': 'application/json' }
@@ -110,7 +110,7 @@ export default function InvitePage() {
                 {isLoading ? 'Validating token...' : inviteState === 'redirecting' ? 'Token verified' : 'Invitation status'}
               </div>
               <h2 className="font-display text-3xl uppercase tracking-tight text-ink">Accept Invitation</h2>
-              
+
             </div>
 
             {/* States */}

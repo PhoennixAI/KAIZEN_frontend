@@ -57,7 +57,7 @@ function SignPolicyModal({ isOpen, onClose, onConfirm, policyTitle, defaultSigna
             <input
               type="text"
               value={signature}
-              onChange={(e) => { setSignature(e.target.value); if(error) setError(''); }}
+              onChange={(e) => { setSignature(e.target.value); if (error) setError(''); }}
               placeholder="Type your full name to sign"
               disabled={signing}
               className="w-full px-4 py-2.5 rounded-lg border border-stone/80 dark:border-stone/30 bg-off-white dark:bg-ink text-ink dark:text-off-white font-serif italic text-base outline-none focus:border-olive transition-colors shadow-xs disabled:opacity-60"
@@ -104,7 +104,7 @@ export function StaffPolicyDocumentsDashboard() {
   const [signing, setSigning] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+  const apiBase = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
 
   const loadStaffPolicies = useCallback(async () => {
     try {
@@ -228,7 +228,7 @@ export function StaffPolicyDocumentsDashboard() {
 
         {/* 2-Column Grid (Documents list vs Document reader) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          
+
           {/* LEFT COLUMN: Categories & Document Cards (lg:col-span-7) */}
           <div className="lg:col-span-7 space-y-6">
             {loading ? (
