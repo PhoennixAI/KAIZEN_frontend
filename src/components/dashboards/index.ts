@@ -40,3 +40,4 @@ export * from './ReviewWeek1Modal';
 export * from './MarkReadyModal';
 export * from './inbox';
 export * from './delivery/AdminDeliveryDashboard';
+export * from './AccountProfileSettings';
