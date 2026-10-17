@@ -596,6 +596,8 @@ export function DashboardShell({
                                   if (hasSub && item.href === '#') {
                                     e.preventDefault();
                                     setOpenSubMenus((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+                                  } else {
+                                    setIsMobileNavOpen(false);
                                   }
                                 }}
                                 title={isCollapsed ? item.label : undefined}
@@ -648,6 +650,7 @@ export function DashboardShell({
                                     <Link
                                       key={sub.key}
                                       href={sub.href}
+                                      onClick={() => setIsMobileNavOpen(false)}
                                       className="block px-2.5 py-1.5 rounded-lg text-xs font-mono text-white/60 hover:text-white hover:bg-white/10 transition-colors"
                                     >
                                       {sub.label}
@@ -680,6 +683,8 @@ export function DashboardShell({
                         if (hasSub && item.href === '#') {
                           e.preventDefault();
                           setOpenSubMenus((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+                        } else {
+                          setIsMobileNavOpen(false);
                         }
                       }}
                       title={isCollapsed ? item.label : undefined}
@@ -734,6 +739,7 @@ export function DashboardShell({
                             <Link
                               key={sub.key}
                               href={sub.href}
+                              onClick={() => setIsMobileNavOpen(false)}
                               className={`block px-2.5 py-1.5 rounded-lg text-xs font-mono transition-colors ${isSubItemActive
                                   ? 'text-white bg-white/15 font-medium'
                                   : 'text-white/60 hover:text-white hover:bg-white/10'
@@ -756,6 +762,7 @@ export function DashboardShell({
                 <Link
                   key={item.key}
                   href={item.href}
+                  onClick={() => setIsMobileNavOpen(false)}
                   title={isCollapsed ? item.label : undefined}
                   className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-3'} py-2.5 rounded-xl transition-colors text-sm font-mono group ${isActive
                       ? 'bg-white/15 text-white font-medium'
@@ -904,7 +911,21 @@ export function DashboardShell({
       </aside>
 
       {/* Main */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+        {/* Mobile/Tablet hamburger toggle on delivery page where standard header is hidden */}
+        {isDeliveryPage && (
+          <button
+            className="lg:hidden fixed top-3 left-3 z-50 p-2 rounded-xl bg-white dark:bg-[#1A1F22] border border-stone/30 dark:border-stone/20 shadow-md text-ink-4 hover:text-ink transition-colors cursor-pointer"
+            onClick={() => setIsMobileNavOpen(true)}
+            title="Open navigation menu"
+            aria-label="Open navigation menu"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        )}
+
         {!isDeliveryPage && (
           <header className="bg-white dark:bg-[#1A1F22] border-b border-stone/60 dark:border-stone/20 px-4 md:px-8 py-3.5 flex items-center justify-between">
             <div className="flex items-center gap-3 font-mono text-xs">

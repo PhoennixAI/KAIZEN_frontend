@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Briefcase,
   ChevronDown,
@@ -422,94 +422,106 @@ export function DeliveryBoard({
     }
   };
 
-  // Filter tasks dynamically
-  const filteredTasks = tasks.filter((t) => {
-    // 0. Project Filter (if selectedProjectId is specified and not 'all')
-    if (selectedProjectId && selectedProjectId !== 'all') {
-      const isKaizenSelected = selectedProjectId === 'kaizen' || selectedProjectId === 'kaizen-os';
-      const isTaskKaizen = t.projectId === 'kaizen' || t.projectId === 'kaizen-os' || !t.projectId;
-      if (isKaizenSelected) {
-        if (!isTaskKaizen) return false;
-      } else {
-        if (t.projectId !== selectedProjectId) return false;
-      }
-    }
-
-    // 0b. Sprint Filter (if selectedSprintId is specified and not 'all')
-    if (selectedSprintId && selectedSprintId !== 'all') {
-      const normSelected = selectedSprintId.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const taskSprint = (t.sprintId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (taskSprint) {
-        const matchDirect = t.sprintId === selectedSprintId;
-        const matchNorm = taskSprint.includes(normSelected) || normSelected.includes(taskSprint);
-        const sprint12Match = normSelected.includes('sprint12') && taskSprint.includes('sprint12');
-        const sprint11Match = normSelected.includes('sprint11') && taskSprint.includes('sprint11');
-        const sprint13Match = normSelected.includes('sprint13') && taskSprint.includes('sprint13');
-        if (!matchDirect && !matchNorm && !sprint12Match && !sprint11Match && !sprint13Match) {
-          return false;
+  // Filter tasks dynamically (memoized to prevent infinite re-render cycles)
+  const filteredTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      // 0. Project Filter (if selectedProjectId is specified and not 'all')
+      if (selectedProjectId && selectedProjectId !== 'all') {
+        const isKaizenSelected = selectedProjectId === 'kaizen' || selectedProjectId === 'kaizen-os';
+        const isTaskKaizen = t.projectId === 'kaizen' || t.projectId === 'kaizen-os' || !t.projectId;
+        if (isKaizenSelected) {
+          if (!isTaskKaizen) return false;
+        } else {
+          if (t.projectId !== selectedProjectId) return false;
         }
       }
-    }
 
-    // 1. Search Query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchTitle = t.title?.toLowerCase().includes(q);
-      const matchTicket = t.ticketId?.toLowerCase().includes(q);
-      const matchTag = t.tags?.some((tag) => tag.toLowerCase().includes(q));
-      const matchAssignee = t.assigneeName?.toLowerCase().includes(q);
-      if (!matchTitle && !matchTicket && !matchTag && !matchAssignee) return false;
-    }
-
-    // 2. Portfolio Filter
-    if (selectedPortfolioId !== 'all') {
-      const activePort = portfolios.find((p) => p.id === selectedPortfolioId);
-      const matchId = t.portfolioId === selectedPortfolioId;
-      const matchName = activePort && t.portfolioName === activePort.name;
-      if (!matchId && !matchName) return false;
-    }
-
-    // 3. Priority Filter
-    if (selectedPriority !== 'all') {
-      if (selectedPriority === 'Due soon') {
-        const isDue = t.priority === 'Due soon' || !!t.dueAlert?.toLowerCase().includes('due soon');
-        if (!isDue) return false;
-      } else {
-        const p = t.priority?.toUpperCase();
-        const sel = selectedPriority.toUpperCase();
-        if (p !== sel && (sel !== 'MEDIUM' || p !== 'MED')) return false;
+      // 0b. Sprint Filter (if selectedSprintId is specified and not 'all')
+      if (selectedSprintId && selectedSprintId !== 'all') {
+        const normSelected = selectedSprintId.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const taskSprint = (t.sprintId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (taskSprint) {
+          const matchDirect = t.sprintId === selectedSprintId;
+          const matchNorm = taskSprint.includes(normSelected) || normSelected.includes(taskSprint);
+          const sprint12Match = normSelected.includes('sprint12') && taskSprint.includes('sprint12');
+          const sprint11Match = normSelected.includes('sprint11') && taskSprint.includes('sprint11');
+          const sprint13Match = normSelected.includes('sprint13') && taskSprint.includes('sprint13');
+          if (!matchDirect && !matchNorm && !sprint12Match && !sprint11Match && !sprint13Match) {
+            return false;
+          }
+        }
       }
-    }
 
-    // 4. Owner Filter
-    if (selectedOwner !== 'all') {
-      const matchName = t.assigneeName === selectedOwner || t.assigneeInitials === selectedOwner;
-      const matchId = t.assigneeId === selectedOwner;
-      if (!matchName && !matchId) return false;
-    }
+      // 1. Search Query
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchTitle = t.title?.toLowerCase().includes(q);
+        const matchTicket = t.ticketId?.toLowerCase().includes(q);
+        const matchTag = t.tags?.some((tag) => tag.toLowerCase().includes(q));
+        const matchAssignee = t.assigneeName?.toLowerCase().includes(q);
+        if (!matchTitle && !matchTicket && !matchTag && !matchAssignee) return false;
+      }
 
-    // 5. Label Filter
-    if (selectedLabel !== 'all') {
-      if (!t.tags || !t.tags.includes(selectedLabel)) return false;
-    }
+      // 2. Portfolio Filter
+      if (selectedPortfolioId !== 'all') {
+        const activePort = portfolios.find((p) => p.id === selectedPortfolioId);
+        const matchId = t.portfolioId === selectedPortfolioId;
+        const matchName = activePort && t.portfolioName === activePort.name;
+        if (!matchId && !matchName) return false;
+      }
 
-    // 6. Quick View
-    if (quickView === 'high') {
-      if (t.priority !== 'HIGH' && t.priority !== 'P0' && t.priority !== 'High') return false;
-    }
-    if (quickView === 'due') {
-      if (!t.dueAlert && !t.dueDate?.includes('!')) return false;
-    }
-    if (quickView === 'my') {
-      if (t.assigneeInitials !== 'VW' && t.assigneeName !== 'Valerie') return false;
-    }
+      // 3. Priority Filter
+      if (selectedPriority !== 'all') {
+        if (selectedPriority === 'Due soon') {
+          const isDue = t.priority === 'Due soon' || !!t.dueAlert?.toLowerCase().includes('due soon');
+          if (!isDue) return false;
+        } else {
+          const p = t.priority?.toUpperCase();
+          const sel = selectedPriority.toUpperCase();
+          if (p !== sel && (sel !== 'MEDIUM' || p !== 'MED')) return false;
+        }
+      }
 
-    return true;
-  });
+      // 4. Owner Filter
+      if (selectedOwner !== 'all') {
+        const matchName = t.assigneeName === selectedOwner || t.assigneeInitials === selectedOwner;
+        const matchId = t.assigneeId === selectedOwner;
+        if (!matchName && !matchId) return false;
+      }
 
-  // Automatically synchronize computed metrics to the parent metrics bar
-  useEffect(() => {
-    if (!onMetricsUpdate) return;
+      // 5. Label Filter
+      if (selectedLabel !== 'all') {
+        if (!t.tags || !t.tags.includes(selectedLabel)) return false;
+      }
+
+      // 6. Quick View
+      if (quickView === 'high') {
+        if (t.priority !== 'HIGH' && t.priority !== 'P0' && t.priority !== 'High') return false;
+      }
+      if (quickView === 'due') {
+        if (!t.dueAlert && !t.dueDate?.includes('!')) return false;
+      }
+      if (quickView === 'my') {
+        if (t.assigneeInitials !== 'VW' && t.assigneeName !== 'Valerie') return false;
+      }
+
+      return true;
+    });
+  }, [
+    tasks,
+    selectedProjectId,
+    selectedSprintId,
+    searchQuery,
+    selectedPortfolioId,
+    portfolios,
+    selectedPriority,
+    selectedOwner,
+    selectedLabel,
+    quickView,
+  ]);
+
+  // Computed metrics (memoized)
+  const computedMetrics = useMemo(() => {
     const needsDecision = filteredTasks.filter(
       (t) => t.status === 'in_review' || (!t.isCheckpointApproved && !!t.checkpointAssignee)
     ).length;
@@ -523,13 +535,37 @@ export function DeliveryBoard({
     const working = filteredTasks.filter((t) => t.status === 'in_progress').length;
     const completed = filteredTasks.filter((t) => t.status === 'done').length;
 
-    onMetricsUpdate({
+    return {
       needsDecision,
       blocked,
       working,
       completed,
-    });
-  }, [filteredTasks, onMetricsUpdate]);
+    };
+  }, [filteredTasks]);
+
+  // Track last reported metrics to prevent infinite update loop
+  const lastReportedMetricsRef = useRef<{
+    needsDecision: number;
+    blocked: number;
+    working: number;
+    completed: number;
+  } | null>(null);
+
+  // Automatically synchronize computed metrics to parent metrics bar ONLY when values actually change
+  useEffect(() => {
+    if (!onMetricsUpdate) return;
+    const prev = lastReportedMetricsRef.current;
+    if (
+      !prev ||
+      prev.needsDecision !== computedMetrics.needsDecision ||
+      prev.blocked !== computedMetrics.blocked ||
+      prev.working !== computedMetrics.working ||
+      prev.completed !== computedMetrics.completed
+    ) {
+      lastReportedMetricsRef.current = computedMetrics;
+      onMetricsUpdate(computedMetrics);
+    }
+  }, [computedMetrics, onMetricsUpdate]);
 
   const handleAddTask = (columnId: string = 'in_review') => {
     const nextNum = ticketCounter + 1;

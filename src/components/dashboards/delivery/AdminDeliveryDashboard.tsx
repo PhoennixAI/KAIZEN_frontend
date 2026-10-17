@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { DeliverySubMenu } from './DeliverySubMenu';
 import { DeliveryHeader } from './DeliveryHeader';
 import { DeliveryMetricsBar } from './DeliveryMetricsBar';
@@ -47,6 +47,23 @@ export function AdminDeliveryDashboard() {
     working: 7,
     completed: 6,
   });
+
+  const handleMetricsUpdate = useCallback(
+    (newMetrics: { needsDecision: number; blocked: number; working: number; completed: number }) => {
+      setBoardMetrics((prev) => {
+        if (
+          prev.needsDecision === newMetrics.needsDecision &&
+          prev.blocked === newMetrics.blocked &&
+          prev.working === newMetrics.working &&
+          prev.completed === newMetrics.completed
+        ) {
+          return prev;
+        }
+        return newMetrics;
+      });
+    },
+    []
+  );
 
   const projectNameMap: Record<string, string> = {
     kaizen: 'Kaizen.os',
@@ -169,7 +186,7 @@ export function AdminDeliveryDashboard() {
                   }}
                   isWideBoard={isWideBoard}
                   onToggleWideBoard={() => setIsWideBoard(!isWideBoard)}
-                  onMetricsUpdate={setBoardMetrics}
+                  onMetricsUpdate={handleMetricsUpdate}
                   isLoading={isProjectLoading}
                   onLoadingChange={setIsProjectLoading}
                 />
