@@ -338,7 +338,7 @@ export function DeliverySubMenu({
       </div>
 
       {/* 3. Scrollable List */}
-      <div className="flex-1 overflow-y-auto px-2 space-y-4 py-1">
+      <div className="flex-1 overflow-y-auto px-2 space-y-4 py-1 no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         
         {/* PROJECTS SECTION */}
         <div>

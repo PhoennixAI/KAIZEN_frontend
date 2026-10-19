@@ -558,7 +558,7 @@ export function DashboardShell({
         </div>
 
         {/* Scrollable Navigation Area */}
-        <nav className="flex flex-col flex-1 overflow-y-auto pr-1 space-y-1">
+        <nav className="flex flex-col flex-1 overflow-y-auto pr-1 space-y-1 no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {role === 'Admin' ? (
             <>
               {adminNavGroups.map((group, groupIdx) => {

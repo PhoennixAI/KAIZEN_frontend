@@ -1227,7 +1227,7 @@ export function AdminMessagesDashboard({
             </div>
 
             {/* Channels List */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-5 text-xs font-mono">
+            <div className="flex-1 overflow-y-auto p-3 space-y-5 text-xs font-mono no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {/* Group Channels Dynamically */}
               {Array.from(new Set(channels.map(c => (c.category || 'GENERAL').toUpperCase()))).sort().map(groupName => {
                 const groupChannels = channels.filter(c => (c.category || 'GENERAL').toUpperCase() === groupName);
