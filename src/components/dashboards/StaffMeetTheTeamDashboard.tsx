@@ -6,13 +6,7 @@ import { Search02Icon } from 'hugeicons-react';
 import { useAuthUser } from './useAuthUser';
 import { DashboardShell, LoadingScreen } from './DashboardShell';
 import api from '@/lib/api';
-
-const getAvatarUrl = (url?: string | null) => {
-  if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace('/api', '');
-  return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
-};
+import { toAssetUrl } from '@/lib/assetUrl';
 
 export function StaffMeetTheTeamDashboard() {
   const user = useAuthUser('staff', 'view_team_directory');
@@ -92,7 +86,7 @@ export function StaffMeetTheTeamDashboard() {
               <div className="relative shrink-0">
                 {buddy.avatarUrl ? (
                   <img
-                    src={getAvatarUrl(buddy.avatarUrl)!}
+                    src={toAssetUrl(buddy.avatarUrl)!}
                     alt={buddy.name}
                     className="w-12 h-12 rounded-full object-cover border border-stone/40"
                   />
@@ -196,7 +190,7 @@ export function StaffMeetTheTeamDashboard() {
                           <div className="flex items-center gap-3 mb-3">
                             {member.avatarUrl ? (
                               <img
-                                src={getAvatarUrl(member.avatarUrl)!}
+                                src={toAssetUrl(member.avatarUrl)!}
                                 alt={member.name}
                                 className="w-10 h-10 rounded-full object-cover border border-stone/30 shrink-0"
                               />

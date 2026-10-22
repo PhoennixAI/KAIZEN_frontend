@@ -21,6 +21,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import EmojiPicker, { Theme } from 'emoji-picker-react';
+import { toAssetUrl } from '@/lib/assetUrl';
 
 interface Attachment {
   url: string;
@@ -989,7 +990,7 @@ export function AdminMessagesDashboard({
                 {msg.attachments && msg.attachments.length > 0 && (
                   <div className="flex flex-col gap-2 mt-2">
                     {msg.attachments.map((att, i) => {
-                      const fileUrl = att.url.startsWith('http') ? att.url : `${(process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace('/api', '')}${att.url}`;
+                      const fileUrl = toAssetUrl(att.url)!;
                       if (att.mimetype.startsWith('image/')) {
                         return <img key={i} src={fileUrl} alt={att.originalName} className="max-w-sm rounded-xl border border-stone/20" />;
                       }
@@ -1039,7 +1040,7 @@ export function AdminMessagesDashboard({
                       <span>{user.first_name?.[0]}{user.last_name?.[0]}</span>
                       {user.avatar_url && (
                         <img
-                          src={user.avatar_url.startsWith('http') ? user.avatar_url : `${(process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace('/api', '')}${user.avatar_url}`}
+                          src={toAssetUrl(user.avatar_url)!}
                           alt={user.first_name}
                           className="absolute inset-0 w-full h-full object-cover"
                           onError={(e) => {

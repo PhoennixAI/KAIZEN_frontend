@@ -5,12 +5,15 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { User } from './types';
 import api from '@/lib/api';
+import { toAssetUrl } from '@/lib/assetUrl';
+import { useProfileUpdates } from './useProfileUpdates';
 
 export function useAuthUser(expectedRole?: string, expectedPermission?: string) {
   const router = useRouter();
   const pathname = usePathname();
   const { setTheme } = useTheme();
   const [user, setUser] = useState<User | null>(null);
+  useProfileUpdates(setUser);
 
   useEffect(() => {
     const token = localStorage.getItem('kaizen_access_token');
@@ -113,12 +116,7 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
               setTheme(u.theme_preference);
             }
 
-            // Build avatar URL (backend path relative to API base)
-            const avatarPath = u.avatar_url || null;
-            const apiBase2 = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
-            const fullAvatarUrl = avatarPath
-              ? (avatarPath.startsWith('http') ? avatarPath : `${apiBase2}${avatarPath}`)
-              : null;
+            const fullAvatarUrl = toAssetUrl(u.avatar_url);
 
             setUser((prev) => prev
               ? { ...prev, id: u.id || prev.id, first_name: u.first_name || prev.first_name, last_name: u.last_name || prev.last_name, roles: freshRoles, permissions: freshPermissions, avatar_url: fullAvatarUrl }

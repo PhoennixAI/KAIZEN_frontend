@@ -11,15 +11,9 @@ import { EventDetailModal } from './EventDetailModal';
 import { useVideoStore } from '@/store/videoStore';
 import { toast } from '@/lib/toast';
 import api from '@/lib/api';
+import { toAssetUrl } from '@/lib/assetUrl';
 
 const ONBOARDING_STORAGE_KEY = 'kaizen_staff_onboarding_state';
-
-const getAvatarUrl = (url?: string | null) => {
-  if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace('/api', '');
-  return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
-};
 
 export function StaffDashboard() {
   const user = useAuthUser('staff');
@@ -519,7 +513,7 @@ export function StaffDashboard() {
                       <span>{member.initials}</span>
                       {member.avatar_url && (
                         <img
-                          src={getAvatarUrl(member.avatar_url)!}
+                          src={toAssetUrl(member.avatar_url)!}
                           alt={member.name}
                           className="absolute inset-0 w-full h-full object-cover"
                           onError={(e) => { e.currentTarget.style.display = 'none'; }}

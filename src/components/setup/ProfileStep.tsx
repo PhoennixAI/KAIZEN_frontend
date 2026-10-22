@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import api from '@/lib/api';
+import { toAssetUrl } from '@/lib/assetUrl';
+import { emitProfileUpdated } from '@/lib/profileEvents';
 
 interface ProfileStepProps {
   onNext: () => void;
@@ -23,12 +25,7 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
           setFirstName(res.data.data.user.first_name || '');
           setLastName(res.data.data.user.last_name || '');
           const rawAvatar = res.data.data.user.avatar_url || null;
-          if (rawAvatar) {
-            const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
-            setAvatarUrl(rawAvatar.startsWith('http') ? rawAvatar : `${baseUrl}${rawAvatar}`);
-          } else {
-            setAvatarUrl(null);
-          }
+          setAvatarUrl(toAssetUrl(rawAvatar));
         }
       } catch (err) {
         console.error('Failed to fetch user info', err);
@@ -50,9 +47,8 @@ export default function ProfileStep({ onNext }: ProfileStepProps) {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       if (res.data?.success) {
-        // Construct full URL since backend serves from /uploads
-        const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3000/api').replace('/api', '').replace(/\/$/, '');
-        setAvatarUrl(`${baseUrl}${res.data.avatar_url}`);
+        setAvatarUrl(toAssetUrl(res.data.avatar_url));
+        emitProfileUpdated({ avatar_url: res.data.avatar_url });
       }
     } catch (err) {
       console.error('Upload failed', err);

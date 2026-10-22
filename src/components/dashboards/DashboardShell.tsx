@@ -22,6 +22,8 @@ import { VideoRoomModal } from '../video/VideoRoomModal';
 import { FloatingCallOverlay } from '../video/FloatingCallOverlay';
 import { useVideoStore } from '@/store/videoStore';
 import { PhoneCall } from 'lucide-react';
+import { toAssetUrl } from '@/lib/assetUrl';
+import { onProfileUpdated } from '@/lib/profileEvents';
 
 export function LoadingScreen() {
   return (
@@ -30,13 +32,6 @@ export function LoadingScreen() {
     </div>
   );
 }
-
-const getAvatarUrl = (url?: string | null) => {
-  if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  const baseUrl = (process.env.NEXT_PRIVATE_API_URL || 'http://localhost:3002/api').replace('/api', '');
-  return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
-};
 
 export function DashboardShell({
   user,
@@ -318,6 +313,16 @@ export function DashboardShell({
     };
     fetchTeam();
   }, []);
+
+  // Keep the current user's entry in the team list in sync with profile changes.
+  useEffect(
+    () =>
+      onProfileUpdated((update) => {
+        if (!('avatar_url' in update)) return;
+        setTeamMembersList((list) => list.map((m) => (m.id === user.id ? { ...m, avatar_url: update.avatar_url } : m)));
+      }),
+    [user.id]
+  );
 
   useEffect(() => {
     if (!pathname) return;
@@ -877,7 +882,7 @@ export function DashboardShell({
                   <span>{user.first_name?.[0]}{user.last_name?.[0] || ''}</span>
                   {user.avatar_url && (
                     <img
-                      src={getAvatarUrl(user.avatar_url)!}
+                      src={toAssetUrl(user.avatar_url)!}
                       alt={user.first_name}
                       className="absolute inset-0 w-full h-full object-cover"
                       onError={(e) => {
@@ -952,7 +957,7 @@ export function DashboardShell({
                       <span>{member.initials}</span>
                       {member.avatar_url && (
                         <img
-                          src={getAvatarUrl(member.avatar_url)!}
+                          src={toAssetUrl(member.avatar_url)!}
                           alt={member.name}
                           className="absolute inset-0 w-full h-full object-cover"
                           onError={(e) => { e.currentTarget.style.display = 'none'; }}
@@ -989,7 +994,7 @@ export function DashboardShell({
                             <span>{member.initials}</span>
                             {member.avatar_url && (
                               <img
-                                src={getAvatarUrl(member.avatar_url)!}
+                                src={toAssetUrl(member.avatar_url)!}
                                 alt={member.name}
                                 className="absolute inset-0 w-full h-full object-cover"
                                 onError={(e) => { e.currentTarget.style.display = 'none'; }}
@@ -1120,7 +1125,7 @@ export function DashboardShell({
                                               <span>{u.first_name?.[0]}{u.last_name?.[0] || ''}</span>
                                               {u.avatar_url && (
                                                 <img
-                                                  src={getAvatarUrl(u.avatar_url)!}
+                                                  src={toAssetUrl(u.avatar_url)!}
                                                   alt={u.first_name}
                                                   className="absolute inset-0 w-full h-full object-cover"
                                                   onError={(e) => {
@@ -1416,7 +1421,7 @@ export function DashboardShell({
                     <span>{user.first_name?.[0]}{user.last_name?.[0] || ''}</span>
                     {user.avatar_url ? (
                       <img
-                        src={getAvatarUrl(user.avatar_url)!}
+                        src={toAssetUrl(user.avatar_url)!}
                         alt={user.first_name}
                         className="absolute inset-0 w-full h-full object-cover"
                         onError={(e) => {
@@ -1450,7 +1455,7 @@ export function DashboardShell({
                           <div className="w-11 h-11 rounded-full bg-slate-dark text-white flex items-center justify-center text-sm font-serif font-medium overflow-hidden shadow-2xs">
                             {user.avatar_url ? (
                               <img
-                                src={getAvatarUrl(user.avatar_url)!}
+                                src={toAssetUrl(user.avatar_url)!}
                                 alt={user.first_name}
                                 className="w-full h-full object-cover"
                                 onError={(e) => { e.currentTarget.style.display = 'none'; }}
