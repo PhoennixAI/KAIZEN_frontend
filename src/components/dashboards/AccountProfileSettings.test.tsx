@@ -30,7 +30,6 @@ const fields = () => ({
   timezone: screen.getByLabelText('Timezone') as HTMLInputElement,
   save: screen.getByRole('button', { name: /save profile|saving/i }),
 });
-const fileInput = (container: HTMLElement) => container.querySelector('input[type="file"]') as HTMLInputElement;
 const profileImg = () => screen.queryByAltText('Profile photo') as HTMLImageElement | null;
 const pngFile = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'me.png', { type: 'image/png' });
 
@@ -174,71 +173,43 @@ describe('AccountProfileSettings: saving', () => {
   });
 });
 
-describe('AccountProfileSettings: photo upload', () => {
-  it('only offers raster image types (no SVG, finding #4)', async () => {
-    const { container } = await renderLoaded();
-    expect(fileInput(container)).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp');
+describe('AccountProfileSettings: Change Photo', () => {
+  it('opens the Change Profile Avatar modal with the user details', async () => {
+    await renderLoaded();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText(/JPEG, PNG or WebP, up to 2 MB/)).toBeInTheDocument();
-  });
 
-  it('opens the file picker from Change Photo', async () => {
-    const { container } = await renderLoaded();
-    const click = vi.spyOn(fileInput(container), 'click');
     await userEvent.click(screen.getByRole('button', { name: 'Change Photo' }));
-    expect(click).toHaveBeenCalled();
+
+    const dialog = screen.getByRole('dialog', { name: 'Change Profile Avatar' });
+    expect(within(dialog).getByText('Admin Staff')).toBeInTheDocument();
+    expect(within(dialog).getByText('admin@phoennixai.com')).toBeInTheDocument();
+    expect(within(dialog).getByAltText('Current avatar')).toHaveAttribute('src', '/uploads/avatar-old.png');
   });
 
-  it('uploads the chosen file and shows the new photo', async () => {
-    api.post.mockResolvedValueOnce({ data: { success: true, avatar_url: '/uploads/avatar-new.png' } });
-    const { container } = await renderLoaded();
+  it('closes the modal', async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Change Photo' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[1]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 
-    await userEvent.upload(fileInput(container), pngFile());
+  it('is disabled until the profile has loaded', async () => {
+    api.get.mockRejectedValueOnce(new Error('500'));
+    render(<AccountProfileSettings />);
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: 'Change Photo' })).toBeDisabled();
+  });
+
+  it('shows a photo uploaded in the modal', async () => {
+    api.post.mockResolvedValueOnce({ data: { success: true, avatar_url: '/uploads/avatar-new.png' } });
+    await renderLoaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Change Photo' }));
+
+    await userEvent.upload(screen.getByTestId('avatar-file-input'), pngFile());
 
     await waitFor(() => expect(profileImg()).toHaveAttribute('src', '/uploads/avatar-new.png'));
-    const [url, body, config] = api.post.mock.calls[0];
-    expect(url).toBe('/users/me/avatar');
-    expect((body as FormData).get('avatar')).toBeInstanceOf(File);
-    expect(config).toEqual({ headers: { 'Content-Type': 'multipart/form-data' } });
-    expect(toast.success).toHaveBeenCalledWith('Photo updated');
-    expect(fileInput(container).value).toBe('');
-  });
-
-  it('shows Uploading… while the upload is in flight', async () => {
-    let resolve!: (v: unknown) => void;
-    api.post.mockReturnValueOnce(new Promise((r) => (resolve = r)));
-    const { container } = await renderLoaded();
-
-    await userEvent.upload(fileInput(container), pngFile());
-    expect(screen.getByRole('button', { name: 'Uploading…' })).toBeDisabled();
-
-    resolve({ data: { success: false } });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Change Photo' })).toBeEnabled());
-    expect(profileImg()).toHaveAttribute('src', '/uploads/avatar-old.png');
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-
-  it('ignores an empty file selection', async () => {
-    const { container } = await renderLoaded();
-    const input = fileInput(container);
-    Object.defineProperty(input, 'files', { configurable: true, value: [] });
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(api.post).not.toHaveBeenCalled();
-  });
-
-  it("shows the server's rejection reason", async () => {
-    api.post.mockRejectedValueOnce({ response: { data: { message: 'Profile photo must be 2 MB or smaller.' } } });
-    const { container } = await renderLoaded();
-    await userEvent.upload(fileInput(container), pngFile());
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Upload failed', 'Profile photo must be 2 MB or smaller.'));
-  });
-
-  it('falls back to a generic message on network errors', async () => {
-    api.post.mockRejectedValueOnce(new Error('Network Error'));
-    const { container } = await renderLoaded();
-    await userEvent.upload(fileInput(container), pngFile());
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Upload failed', 'Please try a different image.'));
+    expect(within(screen.getByRole('dialog')).getByAltText('Current avatar')).toHaveAttribute('src', '/uploads/avatar-new.png');
   });
 });
 
@@ -255,10 +226,9 @@ function ShellAvatar() {
 }
 
 describe('AccountProfileSettings + shell avatar (integration)', () => {
-  it('updates the sidebar avatar as soon as a new photo is uploaded', async () => {
+  const renderWithShell = async () => {
     api.get.mockResolvedValueOnce(meResponse(profile));
-    api.post.mockResolvedValueOnce({ data: { success: true, avatar_url: '/uploads/avatar-new.png' } });
-    const { container } = render(
+    render(
       <>
         <ShellAvatar />
         <AccountProfileSettings />
@@ -266,10 +236,27 @@ describe('AccountProfileSettings + shell avatar (integration)', () => {
     );
     await waitFor(() => expect(fields().fullName).toBeEnabled());
     expect(screen.getByAltText('Sidebar avatar')).toHaveAttribute('src', '/uploads/avatar-old.png');
+    await userEvent.click(screen.getByRole('button', { name: 'Change Photo' }));
+  };
 
-    await userEvent.upload(fileInput(container), pngFile());
+  it('updates the sidebar avatar as soon as a new photo is uploaded', async () => {
+    api.post.mockResolvedValueOnce({ data: { success: true, avatar_url: '/uploads/avatar-new.png' } });
+    await renderWithShell();
+
+    await userEvent.upload(screen.getByTestId('avatar-file-input'), pngFile());
 
     await waitFor(() => expect(screen.getByAltText('Sidebar avatar')).toHaveAttribute('src', '/uploads/avatar-new.png'));
     expect(profileImg()).toHaveAttribute('src', '/uploads/avatar-new.png');
+  });
+
+  it('updates the sidebar avatar and selection when a preset is chosen', async () => {
+    api.put.mockResolvedValueOnce({ data: { success: true, avatar_url: '/avatars/presets/executive-3.png' } });
+    await renderWithShell();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Executive 3' }));
+
+    await waitFor(() => expect(screen.getByAltText('Sidebar avatar')).toHaveAttribute('src', '/avatars/presets/executive-3.png'));
+    expect(profileImg()).toHaveAttribute('src', '/avatars/presets/executive-3.png');
+    expect(screen.getByRole('radio', { name: 'Executive 3' })).toHaveAttribute('aria-checked', 'true');
   });
 });

@@ -1,15 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { toAssetUrl } from '@/lib/assetUrl';
 import { emitProfileUpdated } from '@/lib/profileEvents';
+import { ChangeAvatarModal } from './ChangeAvatarModal';
 
 const LANGUAGE_OPTIONS = ['English (US)', 'English (UK)', 'French', 'German', 'Japanese'];
 const DEFAULT_LANGUAGE = 'English (UK)';
-// Must match the backend allow-list (src/utils/avatarUpload.js). No SVG: it can carry script.
-const ACCEPTED_AVATAR_TYPES = 'image/jpeg,image/png,image/webp';
 
 interface ProfileForm {
   fullName: string;
@@ -24,7 +23,6 @@ const inputClass =
   'h-10 w-full rounded-lg border border-stone bg-white px-3 font-body text-[16px] leading-6 text-[#6B7477] outline-none transition-colors focus:border-slate disabled:cursor-not-allowed';
 
 export function AccountProfileSettings() {
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<ProfileForm>({
     fullName: '',
     jobTitle: '',
@@ -35,7 +33,7 @@ export function AccountProfileSettings() {
   const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   // Never allow editing/saving a form that wasn't populated from the server,
   // or Save would overwrite stored values with blanks.
@@ -77,31 +75,11 @@ export function AccountProfileSettings() {
   const updateField = (field: keyof ProfileForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const closeAvatarModal = useCallback(() => setIsAvatarModalOpen(false), []);
 
-    setIsUploading(true);
-    const formData = new FormData();
-    formData.append('avatar', file);
-
-    try {
-      const res = await api.post('/users/me/avatar', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      if (res.data?.success) {
-        setAvatarSrc(toAssetUrl(res.data.avatar_url));
-        emitProfileUpdated({ avatar_url: res.data.avatar_url });
-        toast.success('Photo updated');
-      }
-    } catch (err) {
-      console.error('Avatar upload failed', err);
-      const serverMessage = (err as { response?: { data?: { message?: string } } }).response?.data?.message;
-      toast.error('Upload failed', serverMessage || 'Please try a different image.');
-    } finally {
-      setIsUploading(false);
-    }
+  const handleAvatarChange = (avatarUrl: string) => {
+    setAvatarSrc(toAssetUrl(avatarUrl));
+    emitProfileUpdated({ avatar_url: avatarUrl });
   };
 
   const handleSave = async () => {
@@ -159,13 +137,14 @@ export function AccountProfileSettings() {
             <div className="flex items-start gap-1">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
-                className="flex h-7 items-center justify-center gap-1.5 rounded-[4.322px] border border-stone/50 bg-fog px-3 font-mono text-[11px] font-medium text-ink-2 transition-colors hover:bg-stone/40 disabled:opacity-60"
+                onClick={() => setIsAvatarModalOpen(true)}
+                disabled={isLocked}
+                aria-haspopup="dialog"
+                className="flex h-7 items-center justify-center gap-1.5 rounded-[4.322px] border border-stone/50 bg-fog px-3 font-mono text-[11px] font-medium text-ink-2 transition-colors hover:bg-stone/40 disabled:opacity-60 dark:border-slate-light dark:bg-slate dark:text-off-white dark:hover:bg-slate-light"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/icons/settings/download-01.svg" alt="" className="size-3" />
-                {isUploading ? 'Uploading…' : 'Change Photo'}
+                <img src="/icons/settings/download-01.svg" alt="" className="size-3 dark:invert" />
+                Change Photo
               </button>
               <button
                 type="button"
@@ -175,13 +154,6 @@ export function AccountProfileSettings() {
               >
                 Remove
               </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={ACCEPTED_AVATAR_TYPES}
-                onChange={handleAvatarChange}
-                className="hidden"
-              />
             </div>
             <p className="font-body text-[11px] leading-4 text-[#6B7477]">Recommended: 256 x 256px square JPEG, PNG or WebP, up to 2 MB.</p>
           </div>
@@ -260,6 +232,14 @@ export function AccountProfileSettings() {
           </button>
         </div>
       </div>
+      <ChangeAvatarModal
+        isOpen={isAvatarModalOpen}
+        onClose={closeAvatarModal}
+        name={form.fullName}
+        email={form.email}
+        avatarSrc={avatarSrc}
+        onAvatarChange={handleAvatarChange}
+      />
     </div>
   );
 }

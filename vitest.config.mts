@@ -16,6 +16,7 @@ export default defineConfig({
         'src/lib/profileEvents.ts',
         'src/components/dashboards/useProfileUpdates.ts',
         'src/components/dashboards/AccountProfileSettings.tsx',
+        'src/components/dashboards/ChangeAvatarModal.tsx',
       ],
       thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 },
     },
