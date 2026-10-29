@@ -1,0 +1,349 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import api from '@/lib/api';
+import { toast } from '@/lib/toast';
+
+export interface SecuritySession {
+  id: string;
+  device: string;
+  os: string;
+  browser: string;
+  type: 'desktop' | 'mobile' | 'tablet';
+  ip_address: string | null;
+  last_seen_at: string;
+  is_current: boolean;
+}
+
+interface SecurityOverview {
+  has_password: boolean;
+  password_changed_at: string;
+  sessions: SecuritySession[];
+}
+
+const serverMessage = (err: unknown) =>
+  (err as { response?: { data?: { message?: string } } }).response?.data?.message;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const daysAgoLabel = (iso: string, now = Date.now()) => {
+  const days = Math.max(0, Math.floor((now - new Date(iso).getTime()) / DAY_MS));
+  if (days === 0) return 'Last updated today';
+  return `Last updated ${days} ${days === 1 ? 'day' : 'days'} ago`;
+};
+
+export const timeAgo = (iso: string, now = Date.now()) => {
+  const minutes = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}min Ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}${hours === 1 ? 'hr' : 'hrs'} Ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} Ago`;
+};
+
+const cardClass = 'flex w-full flex-col gap-2.5 rounded-xl border border-stone/50 bg-white p-3';
+const headingClass = 'font-display font-bold text-[16px] leading-6 text-ink';
+const descriptionClass = 'font-body text-[12px] leading-4 text-[#6B7477]';
+const rowClass = 'flex w-full items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2';
+const smallButtonClass =
+  'flex h-5 shrink-0 items-center justify-center gap-[3.981px] rounded-[4.977px] bg-fog px-[6.908px] font-mono text-[6.47px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:opacity-60';
+const fieldClass =
+  'h-8 w-full rounded-[6.4px] border-[0.8px] border-stone bg-white px-2 font-body text-[12.8px] text-ink outline-none focus:border-slate';
+
+function Toggle({ checked, disabled, label, title }: { checked: boolean; disabled?: boolean; label: string; title?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      title={title}
+      disabled={disabled}
+      className={`relative h-[18.235px] w-[30px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+        checked ? 'bg-slate' : 'bg-stone'
+      }`}
+    >
+      <span
+        className={`absolute top-[1.18px] size-[15.88px] rounded-full bg-white shadow-[0_1.76px_4.7px_rgba(0,0,0,0.15)] transition-[left] ${
+          checked ? 'left-[12.94px]' : 'left-[1.18px]'
+        }`}
+      />
+    </button>
+  );
+}
+
+function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (next !== confirm) {
+      setError('New passwords do not match.');
+      return;
+    }
+    setError('');
+    setIsSaving(true);
+    try {
+      await api.put('/users/me/password', { current_password: current, new_password: next });
+      toast.success('Password updated', 'Other sessions have been signed out.');
+      onDone();
+    } catch (err) {
+      setError(serverMessage(err) || 'Your password was not changed.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-2" aria-label="Change password">
+      <label className="flex flex-col gap-1">
+        <span className={descriptionClass}>Current password</span>
+        <input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} className={fieldClass} />
+      </label>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <label className="flex flex-1 flex-col gap-1">
+          <span className={descriptionClass}>New password</span>
+          <input type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} className={fieldClass} />
+        </label>
+        <label className="flex flex-1 flex-col gap-1">
+          <span className={descriptionClass}>Confirm new password</span>
+          <input type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={fieldClass} />
+        </label>
+      </div>
+      <p className="font-body text-[11px] leading-4 text-[#6B7477]">
+        At least 8 characters, with an uppercase letter and a number. Other devices will be signed out.
+      </p>
+      {error && (
+        <p role="alert" className="font-body text-[12px] text-[rgba(246,76,76,0.9)]">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="h-8 rounded-[6.4px] bg-slate px-3 font-mono text-[12px] font-medium text-white transition-colors hover:bg-slate-dark disabled:opacity-60"
+        >
+          {isSaving ? 'Updating…' : 'Update Password'}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function SecuritySettings() {
+  const [overview, setOverview] = useState<SecurityOverview | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+
+  // State updates happen only in the async callbacks, so this is safe to call from an effect.
+  const loadOverview = useCallback(() => {
+    api
+      .get('/users/me/security')
+      .then((res) => {
+        setOverview(res.data.data);
+        setLoadFailed(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load security settings', err);
+        setLoadFailed(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
+
+  const handleSignOut = async (session: SecuritySession) => {
+    setRevokingId(session.id);
+    try {
+      await api.delete(`/users/me/sessions/${session.id}`);
+      setOverview((prev) => prev && { ...prev, sessions: prev.sessions.filter((s) => s.id !== session.id) });
+      toast.success('Session signed out', `${session.device} - ${session.os}`);
+    } catch (err) {
+      toast.error('Sign out failed', serverMessage(err) || 'The session is still active.');
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handlePasswordChanged = () => {
+    setIsChangingPassword(false);
+    loadOverview();
+  };
+
+  return (
+    <div className="flex flex-col gap-12 p-6 sm:p-12 animate-in fade-in duration-200">
+      {/* Page Header */}
+      <div className="flex flex-col gap-3">
+        <h2 className="font-display font-bold text-[26.667px] leading-8 text-ink dark:text-white">Security</h2>
+        <p className="font-body text-[14px] leading-4 text-[#6B7477]">Manage passwords, passkey, sessions and multifactor authentication.</p>
+      </div>
+
+      {loadFailed && (
+        <div role="alert" className="flex max-w-[800px] items-center justify-between gap-3 rounded-lg border border-[rgba(246,76,76,0.4)] bg-[rgba(246,76,76,0.06)] px-4 py-3">
+          <p className="font-body text-[14px] text-ink">We couldn&apos;t load your security settings.</p>
+          <button
+            type="button"
+            onClick={loadOverview}
+            className="h-8 shrink-0 rounded-[4.322px] border border-stone/50 bg-fog px-3 font-mono text-[11px] font-medium text-ink-2 transition-colors hover:bg-stone/40"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      <div className="flex max-w-[800px] flex-col gap-8">
+        {/* Master Password */}
+        <section className={cardClass} aria-labelledby="security-password">
+          <div className="flex w-full flex-col gap-3">
+            <div className="flex w-full items-center gap-3">
+              <h3 id="security-password" className={`flex-1 ${headingClass}`}>Master Password</h3>
+              {overview?.has_password && (
+                <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-[rgba(171,169,68,0.3)] px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#ABA944]">
+                  {daysAgoLabel(overview.password_changed_at)}
+                </span>
+              )}
+            </div>
+            {isChangingPassword ? (
+              <ChangePasswordForm onDone={handlePasswordChanged} onCancel={() => setIsChangingPassword(false)} />
+            ) : (
+              <div className="flex w-full items-center gap-3">
+                <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body leading-[19.2px]">
+                  <p className="min-w-0 flex-1 truncate text-[12.8px] text-[#A0A9AB]" aria-label="Password hidden">
+                    {overview?.has_password === false ? 'No password set' : 'xxxxxxxxxxxxxxxxxxxxx'}
+                  </p>
+                  <p className="shrink-0 text-[6.4px] text-ink-2">Stored as a bcrypt hash</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsChangingPassword(true)}
+                  disabled={!overview?.has_password}
+                  className="flex shrink-0 items-center justify-center gap-[5.91px] rounded-[7.387px] border-[0.855px] border-fog px-[13.297px] py-[8.865px] font-mono text-[9.604px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} />
+                  Change
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Multi-Factor Authentication */}
+        <section className="flex w-full items-center gap-2.5 rounded-xl border border-stone/50 bg-white p-3" aria-labelledby="security-mfa">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <h3 id="security-mfa" className={headingClass}>Multi-Factor Authentication (2FA)</h3>
+            <p className={descriptionClass}>Requires an authentication app confirmation on sign in</p>
+          </div>
+          <Toggle checked={false} disabled label="Multi-factor authentication" title="Two-factor authentication is not available yet" />
+        </section>
+
+        {/* Passkeys */}
+        <section className={cardClass} aria-labelledby="security-passkeys">
+          <div className="flex w-full items-center justify-between">
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <h3 id="security-passkeys" className={headingClass}>Passkey Biometrics</h3>
+              <p className={descriptionClass}>Hardware tokens and device biometric credentials</p>
+            </div>
+            <button type="button" disabled title="Passkeys are not available yet" className={smallButtonClass}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/icons/settings/plus-sign.svg" alt="" width={7.46} height={7.46} />
+              Add Passkey
+            </button>
+          </div>
+          <div className={`${rowClass} h-8`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icons/settings/finger-print.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
+            <p className="min-w-0 flex-1 font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No passkeys registered</p>
+          </div>
+        </section>
+
+        {/* Active Sessions */}
+        <section className={cardClass} aria-labelledby="security-sessions">
+          <h3 id="security-sessions" className={`w-full ${headingClass}`}>Active Sessions</h3>
+          {overview?.sessions.length === 0 && (
+            <div className={rowClass}>
+              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No other active sessions</p>
+            </div>
+          )}
+          {overview?.sessions.map((session) => (
+            <div key={session.id} className={rowClass} data-testid="session-row">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={session.type === 'desktop' ? '/icons/settings/laptop.svg' : '/icons/settings/smart-phone.svg'}
+                alt=""
+                width={11.08}
+                height={11.08}
+                className="shrink-0"
+              />
+              <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 font-body">
+                <p className="text-[12.8px] leading-[19.2px] text-[#6B7477]">
+                  {session.device} - {session.os}
+                </p>
+                <p className="text-[8px] leading-3 text-[#A0A9AB]">
+                  {session.is_current
+                    ? `Current Session - ${session.browser}`
+                    : [session.browser, session.ip_address, timeAgo(session.last_seen_at)].filter(Boolean).join(' - ')}
+                </p>
+              </div>
+              {session.is_current ? (
+                <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944]">Online</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleSignOut(session)}
+                  disabled={revokingId === session.id}
+                  aria-label={`Sign out ${session.device} - ${session.os}`}
+                  className="flex shrink-0 items-center justify-center gap-[3.725px] rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:opacity-60"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/icons/settings/logout-03.svg" alt="" width={6.98} height={6.98} />
+                  {revokingId === session.id ? 'Signing Out…' : 'Sign Out'}
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+
+        {/* API Keys */}
+        <section className={cardClass} aria-labelledby="security-api-keys">
+          <div className="flex w-full items-center justify-between">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <h3 id="security-api-keys" className={headingClass}>API Keys &amp; Cryptographic Rotation</h3>
+              <p className={descriptionClass}>Zero-downtime dual-key rotation grace windows, scheduled 90-day rolls, and MCP servers.</p>
+            </div>
+            <button type="button" disabled title="API key management is not available yet" className={smallButtonClass}>
+              Manage Keys
+            </button>
+          </div>
+          <div className={`${rowClass} text-center font-mono text-[7px] font-medium`}>
+            <p className="flex-1">
+              <span className="text-[#BABABA]">Active Secrets:</span> <span className="text-[#6B7477]">—</span>
+            </p>
+            <p className="flex-1">
+              <span className="text-[#BABABA]">Next Policy Roll:</span> <span className="text-[#6B7477]">—</span>
+            </p>
+            <p className="flex-1">
+              <span className="text-[#BABABA]">Zero - </span>
+              <span className="text-[#ABA944]">Downtime</span>
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

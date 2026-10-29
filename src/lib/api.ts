@@ -95,6 +95,16 @@ api.interceptors.response.use(
       }
     }
 
+    // The session was signed out from another device or by a password change
+    const isSessionRevoked =
+      error.response?.status === 401 &&
+      (error.response?.data as { error?: string })?.error === 'SessionRevoked';
+    if (isSessionRevoked && typeof window !== 'undefined') {
+      localStorage.removeItem('kaizen_access_token');
+      document.cookie = 'kaizen_access_token=; path=/; max-age=0; SameSite=Lax';
+      window.location.href = '/login';
+    }
+
     return Promise.reject(error);
   }
 );
