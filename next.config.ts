@@ -9,6 +9,19 @@ const rawBackend =
 const backendOrigin = rawBackend.replace(/\/api\/?$/, '').replace(/\/$/, '');
 
 const nextConfig: NextConfig = {
+  turbopack: {
+    resolveAlias: {
+      canvas: './empty-module.ts',
+    },
+  },
+  webpack: (config) => {
+    config.resolve = config.resolve || {};
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      canvas: false,
+    };
+    return config;
+  },
   async rewrites() {
     return [
       {

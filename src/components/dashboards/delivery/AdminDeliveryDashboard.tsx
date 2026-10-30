@@ -9,8 +9,11 @@ import { DecisionsLiveFeedPane } from './DecisionsLiveFeedPane';
 import { KairosActivityLedgerModal } from './KairosActivityLedgerModal';
 import { DeliveryActivityTicker } from './DeliveryActivityTicker';
 import { SprintLifecycleModal } from './SprintLifecycleModal';
-import { DeliveryTab } from './types';
+import { DeliveryTab, DeliveryProject } from './types';
 import { toast } from '@/lib/toast';
+
+import { useSearchParams, usePathname, useRouter } from 'next/navigation';
+import { CreateProjectModal } from './CreateProjectModal';
 
 import {
   OverviewTab,
@@ -22,24 +25,35 @@ import {
   PortfoliosTab,
   BacklogTab,
   FilesTab,
-  ArchiveTab
+  ArchiveTab,
+  ProjectsTab
 } from './tabs';
 
 export function AdminDeliveryDashboard() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const initialViewParam = searchParams?.get('view') as DeliveryTab | null;
+  const isProjectsRoute = pathname?.endsWith('/delivery/projects');
+
   const [isSubMenuCollapsed, setIsSubMenuCollapsed] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
   const [isWideBoard, setIsWideBoard] = useState(false);
   const [isSprintModalOpen, setIsSprintModalOpen] = useState(false);
+  const [isCreateProjectModalOpen, setIsCreateProjectModalOpen] = useState(false);
   const [isDecisionsPaneOpen, setIsDecisionsPaneOpen] = useState(false);
   const [isLedgerModalOpen, setIsLedgerModalOpen] = useState(false);
 
+  const [workspaceProjects, setWorkspaceProjects] = useState<DeliveryProject[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('kaizen');
   const [selectedProjectName, setSelectedProjectName] = useState('Kaizen.os');
   const [selectedProjectKey, setSelectedProjectKey] = useState('KZN');
   const [isProjectStarred, setIsProjectStarred] = useState(true);
   const [selectedSprintId, setSelectedSprintId] = useState('sprint-12');
   const [selectedSprintName, setSelectedSprintName] = useState('Sprint 12');
-  const [selectedView, setSelectedView] = useState<DeliveryTab>('board');
+  const [selectedView, setSelectedView] = useState<DeliveryTab>(
+    initialViewParam || (isProjectsRoute ? 'projects' : 'board')
+  );
   const [isProjectLoading, setIsProjectLoading] = useState(false);
   const [boardMetrics, setBoardMetrics] = useState({
     needsDecision: 3,
@@ -97,6 +111,56 @@ export function AdminDeliveryDashboard() {
     gcse: 'GCS',
   };
 
+  const handleSelectProject = useCallback(
+    (id: string, project?: DeliveryProject) => {
+      setSelectedProjectId(id);
+      const name = project?.name || projectNameMap[id] || id;
+      setSelectedProjectName(name);
+      const key =
+        projectKeyMap[id] ||
+        (project?.key?.replace(/^PAI-/, '') || id.substring(0, 3)).toUpperCase();
+      setSelectedProjectKey(key);
+      setIsProjectLoading(true);
+      if (project?.isStarred !== undefined) {
+        setIsProjectStarred(project.isStarred);
+      }
+      if (project?.sprints && project.sprints.length > 0) {
+        const active = project.sprints.find((s) => s.status === 'active');
+        const chosen = active || project.sprints[0];
+        setSelectedSprintId(chosen.id);
+        setSelectedSprintName(chosen.name);
+      }
+      // If user was on projects tab, clicking a project restores/switches to board view
+      if (selectedView === 'projects') {
+        setSelectedView('board');
+        if (pathname?.includes('/delivery/projects')) {
+          router.push('/dashboard/admin/delivery');
+        }
+      }
+    },
+    [projectNameMap, projectKeyMap, selectedView, pathname, router]
+  );
+
+  const handleSelectSprint = useCallback(
+    (sprintId: string, sprint?: any) => {
+      setSelectedSprintId(sprintId);
+      if (sprint?.name) {
+        setSelectedSprintName(sprint.name);
+      } else {
+        const num = sprintId.match(/\d+/)?.[0];
+        setSelectedSprintName(num ? `Sprint ${num}` : sprintId.replace('-', ' '));
+      }
+      // If user was on projects tab, clicking a sprint restores/switches to board view
+      if (selectedView === 'projects') {
+        setSelectedView('board');
+        if (pathname?.includes('/delivery/projects')) {
+          router.push('/dashboard/admin/delivery');
+        }
+      }
+    },
+    [selectedView, pathname, router]
+  );
+
   return (
     <div className="flex h-full w-full overflow-hidden bg-[#F8F7F2] dark:bg-[#15191C]">
       
@@ -105,60 +169,62 @@ export function AdminDeliveryDashboard() {
         isCollapsed={isSubMenuCollapsed}
         onToggleCollapse={() => setIsSubMenuCollapsed(!isSubMenuCollapsed)}
         selectedProjectId={selectedProjectId}
-        onSelectProject={(id, project) => {
-          setSelectedProjectId(id);
-          const name = project?.name || projectNameMap[id] || id;
-          setSelectedProjectName(name);
-          const key = projectKeyMap[id] || (project?.key?.replace(/^PAI-/, '') || id.substring(0, 3)).toUpperCase();
-          setSelectedProjectKey(key);
-          setIsProjectLoading(true);
-          if (project?.isStarred !== undefined) {
-            setIsProjectStarred(project.isStarred);
-          }
-          if (project?.sprints && project.sprints.length > 0) {
-            const active = project.sprints.find((s) => s.status === 'active');
-            const chosen = active || project.sprints[0];
-            setSelectedSprintId(chosen.id);
-            setSelectedSprintName(chosen.name);
-          }
-        }}
+        onSelectProject={handleSelectProject}
         selectedSprintId={selectedSprintId}
-        onSelectSprint={(sprintId, sprint) => {
-          setSelectedSprintId(sprintId);
-          if (sprint?.name) {
-            setSelectedSprintName(sprint.name);
-          } else {
-            const num = sprintId.match(/\d+/)?.[0];
-            setSelectedSprintName(num ? `Sprint ${num}` : sprintId.replace('-', ' '));
-          }
-        }}
+        onSelectSprint={handleSelectSprint}
         selectedView={selectedView}
         onSelectView={(view) => {
           setSelectedView(view);
         }}
         onOpenNewProject={() => {
-          toast.info('New Project', 'Project initialization drawer.');
+          setIsCreateProjectModalOpen(true);
+        }}
+        onProjectsChange={(projs) => {
+          setWorkspaceProjects(projs);
         }}
       />
 
       {/* 2. Main Delivery Canvas Area */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         
-        {/* Top Header with Tab Bar (Excludes Projects as requested) */}
+        {/* Top Header with Tab Bar - Always visible across all views including projects */}
         <DeliveryHeader
           selectedProjectId={selectedProjectId}
           selectedProjectName={selectedProjectName}
+          selectedSprintName={selectedSprintName}
           isStarred={isProjectStarred}
           activeTab={selectedView}
-          onSelectTab={(tab) => setSelectedView(tab)}
+          onSelectTab={(tab) => {
+            setSelectedView(tab);
+            if (tab !== 'projects' && pathname?.includes('/delivery/projects')) {
+              router.push('/dashboard/admin/delivery');
+            }
+          }}
           onOpenSprintModal={() => setIsSprintModalOpen(true)}
           onOpenKairos={() => {
             toast.info('Kairos Command', 'Kairos delivery insights assistant active.');
           }}
+          projects={workspaceProjects}
+          onSelectProject={handleSelectProject}
         />
 
         {/* Dynamic Canvas Area by Tab */}
         <div className={`flex-1 flex flex-col min-h-0 ${selectedView === 'board' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          {selectedView === 'projects' && (
+            <ProjectsTab
+              onSelectProject={(projectId, proj) => {
+                handleSelectProject(projectId, proj);
+              }}
+              onNavigateToBoard={() => {
+                setSelectedView('board');
+                if (pathname?.includes('/delivery/projects')) {
+                  router.push('/dashboard/admin/delivery');
+                }
+              }}
+              onNavigateToArchiveVault={() => setSelectedView('archive')}
+            />
+          )}
+
           {selectedView === 'board' && (
             <>
               {/* Metrics bar with Compact and Wide Board toggles */}
@@ -273,13 +339,24 @@ export function AdminDeliveryDashboard() {
           )}
 
           {selectedView === 'archive' && (
-            <ArchiveTab onNavigateToProjects={() => setSelectedView('portfolios')} />
+            <ArchiveTab onNavigateToProjects={() => setSelectedView('projects')} />
           )}
         </div>
 
         {/* 3. Bottom Activity Ticker */}
         <DeliveryActivityTicker />
       </div>
+
+      {/* Create Project Modal */}
+      <CreateProjectModal
+        isOpen={isCreateProjectModalOpen}
+        onClose={() => setIsCreateProjectModalOpen(false)}
+        onProjectCreated={(newProj) => {
+          setSelectedProjectId(newProj.id);
+          setSelectedProjectName(newProj.name);
+          setSelectedView('board');
+        }}
+      />
 
       {/* 4. Slide-over drawer when Decisions & Live Feed is open on non-board tabs (e.g. Dashboard view) */}
       {selectedView !== 'board' && isDecisionsPaneOpen && (

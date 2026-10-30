@@ -7,7 +7,18 @@ import { toast } from '@/lib/toast';
 interface ApprovalScreenModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onViewFullDocument: () => void;
+  document?: {
+    id?: string;
+    title?: string;
+    subtitle?: string;
+    author?: string;
+    date?: string;
+    attachmentName?: string;
+    fileSize?: string;
+    previewContent?: string;
+    summary?: string;
+  } | null;
+  onViewFullDocument?: () => void;
   onRequestChanges: () => void;
   onApprove?: () => void;
 }
@@ -15,6 +26,7 @@ interface ApprovalScreenModalProps {
 export function ApprovalScreenModal({
   isOpen,
   onClose,
+  document,
   onViewFullDocument,
   onRequestChanges,
   onApprove,
@@ -23,11 +35,23 @@ export function ApprovalScreenModal({
 
   if (!isOpen) return null;
 
+  const displayTitle = document?.title
+    ? (document.title.toLowerCase().startsWith('approve') || document.title.toLowerCase().startsWith('sign off')
+        ? document.title
+        : `Approve ${document.title}`)
+    : 'Approve PAI-POL-001 Employee Handbook';
+
+  const authorName = document?.author || 'Precious Onwukwe';
+  const displayDate = document?.date || 'Submitted Today';
+  const attachmentName = document?.attachmentName || (document?.title ? `${document.title.replace(/\s+/g, '_')}.pdf` : 'PAI-POL-001_Employee_Handbook_v2.3.pdf');
+  const previewContent = document?.previewContent || 'Each employee receives £1,500 upon joining for home office setup. Refresh budget of £500 annually after Year 1. Receipts required within 30 days.';
+  const displaySummary = document?.summary || document?.subtitle || 'Policy and operations documentation submitted for formal administrative review and signoff.';
+
   const handleDownload = () => {
     setIsDownloading(true);
     setTimeout(() => {
       setIsDownloading(false);
-      toast.success('Download Complete', 'PAI-POL-001_Employee_Handbook_v2.3.pdf saved to downloads.');
+      toast.success('Download Complete', `${attachmentName} saved to downloads.`);
     }, 600);
   };
 
@@ -35,7 +59,7 @@ export function ApprovalScreenModal({
     if (onApprove) {
       onApprove();
     } else {
-      toast.success('Document Approved', 'PAI-POL-001 Employee Handbook has been signed and approved.');
+      toast.success('Document Approved', `${displayTitle} has been signed and approved.`);
       onClose();
     }
   };
@@ -49,7 +73,7 @@ export function ApprovalScreenModal({
         {/* Header */}
         <div className="px-6 py-4.5 border-b border-stone/30 dark:border-stone/15 flex items-center justify-between shrink-0">
           <h2 className="font-serif text-lg font-semibold text-ink dark:text-off-white">
-            Approve PAI-POL-001 Employee Handbook
+            {displayTitle}
           </h2>
           <button
             onClick={onClose}
@@ -78,7 +102,7 @@ export function ApprovalScreenModal({
               REQUESTED BY
             </div>
             <div className="font-serif text-base text-ink dark:text-off-white">
-              Precious Onwukwe
+              {authorName}
             </div>
           </div>
 
@@ -88,7 +112,7 @@ export function ApprovalScreenModal({
               DATE
             </div>
             <div className="font-serif text-base text-ink dark:text-off-white">
-              Submitted 30 Jul 2026
+              {displayDate}
             </div>
           </div>
 
@@ -102,10 +126,10 @@ export function ApprovalScreenModal({
                 <FileText className="w-5 h-5 text-ink-3 dark:text-off-white shrink-0" />
                 <div className="min-w-0">
                   <div className="font-mono text-xs font-semibold text-ink dark:text-off-white truncate">
-                    PAI-POL-001_Employee_Handbook_v2.3.pdf
+                    {attachmentName}
                   </div>
                   <div className="font-mono text-[10px] text-ink-4 uppercase tracking-wider mt-0.5 truncate">
-                    1.2 MB &middot; UPLOADED BY PRECIOUS ONWUKWE - 30 JUL 2026
+                    {document?.fileSize || '1.2 MB'} &middot; UPLOADED BY {authorName.toUpperCase()}
                   </div>
                 </div>
               </div>
@@ -127,39 +151,23 @@ export function ApprovalScreenModal({
               DOCUMENT PREVIEW
             </div>
             <div className="p-4 rounded-xl border border-stone/40 dark:border-stone/20 bg-white dark:bg-[#181D1F] space-y-3 font-serif text-sm leading-relaxed text-ink/90 dark:text-off-white/90">
-              <p>
-                Each employee receives &pound;1,500 upon joining for home office setup. Refresh budget of &pound;500 annually after Year 1. Receipts required within 30 days.
-              </p>
-              <div>
-                <h4 className="font-bold text-ink dark:text-off-white">
-                  3. Annual Leave
-                </h4>
-                <p className="mt-0.5">
-                  28 days paid leave + UK bank holidays. Carry-over: max 5 days into next year. Requests via Kaizen OS Calendar (minimum 2 weeks notice for 5+ consecutive days).
-                </p>
-              </div>
-              <div>
-                <h4 className="font-bold text-ink dark:text-off-white">
-                  4. Probation Period
-                </h4>
-                <p className="mt-0.5">
-                  3 months from start date. Monthly check-ins with line manager. Formal review at week 10. Notice period during probation: 1 week.
-                </p>
-              </div>
+              <p>{previewContent}</p>
               <div className="pt-2 text-xs italic text-ink-4 border-t border-stone/20 dark:border-stone/10">
-                &mdash; Showing sections 1-4 of 12. View full document for complete content.
+                &mdash; Showing document extract. Complete document available for verification.
               </div>
             </div>
 
-            <div className="flex justify-end mt-2">
-              <button
-                type="button"
-                onClick={onViewFullDocument}
-                className="font-serif text-xs text-[#8F8D3C] dark:text-[#C5C46E] hover:underline font-medium"
-              >
-                View full document
-              </button>
-            </div>
+            {onViewFullDocument && (
+              <div className="flex justify-end mt-2">
+                <button
+                  type="button"
+                  onClick={onViewFullDocument}
+                  className="font-serif text-xs text-[#8F8D3C] dark:text-[#C5C46E] hover:underline font-medium"
+                >
+                  View full document
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Summary */}
@@ -168,7 +176,7 @@ export function ApprovalScreenModal({
               SUMMARY
             </div>
             <p className="font-serif text-sm text-ink dark:text-off-white leading-relaxed">
-              Updated employee handbook covering: remote work policy, equipment allowance (&pound;1,500), annual leave (28 days + bank holidays), probation period (3 months), disciplinary procedures.
+              {displaySummary}
             </p>
           </div>
         </div>
@@ -187,7 +195,7 @@ export function ApprovalScreenModal({
             onClick={handleApprove}
             className="flex-1 py-3 px-4 rounded-xl bg-[#556970] hover:bg-[#46575D] text-white font-serif text-sm font-medium transition-colors shadow-xs text-center"
           >
-            Approve Documents
+            Approve Document
           </button>
         </div>
 

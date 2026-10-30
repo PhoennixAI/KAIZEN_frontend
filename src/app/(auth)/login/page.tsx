@@ -103,6 +103,85 @@ function WrongTabAlert({
   );
 }
 
+// Security Lockout Alert — red badge with live countdown timer and reset password action
+function LockoutAlert({
+  message,
+  countdown,
+  onClose,
+}: {
+  message: string;
+  countdown: string | null;
+  onClose: () => void;
+}) {
+  return (
+    <div className="mb-6 p-5 border border-[#C0392B]/30 bg-[#C0392B]/8 rounded-xl relative text-left">
+      <button
+        type="button"
+        onClick={onClose}
+        className="absolute top-3 right-3 text-[#C0392B]/60 hover:text-[#C0392B] transition-colors"
+      >
+        <X className="w-4 h-4" />
+      </button>
+      <div className="flex items-center gap-2 mb-2">
+        <span className="w-2 h-2 rounded-full bg-[#C0392B] animate-pulse" />
+        <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#C0392B] font-semibold">
+          SECURITY PROTOCOL · ACCOUNT LOCKED
+        </span>
+      </div>
+      <p className="font-body text-sm text-ink dark:text-ink-3 leading-snug mb-3">
+        {message}
+      </p>
+      {countdown && (
+        <div className="flex items-center justify-between p-3 bg-white/70 dark:bg-black/30 rounded-lg border border-[#C0392B]/20 mb-3">
+          <span className="font-mono text-[11px] text-ink-4 uppercase tracking-wider">Cooldown Timer:</span>
+          <span className="font-mono text-sm font-semibold text-[#C0392B] tracking-widest">{countdown}</span>
+        </div>
+      )}
+      <div className="flex items-center gap-3">
+        <Link
+          href="/forgot-password"
+          className="font-mono text-[11px] uppercase tracking-wider px-3.5 py-1.5 bg-[#C0392B]/15 border border-[#C0392B]/30 text-[#C0392B] hover:bg-[#C0392B]/25 transition-colors rounded"
+        >
+          Reset Password &rarr;
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+// Security Warning Alert — displays remaining attempts before temporary lock
+function WarningAlert({
+  message,
+  remaining,
+  onClose,
+}: {
+  message: string;
+  remaining?: number | null;
+  onClose: () => void;
+}) {
+  return (
+    <div className="mb-6 p-4 border border-[#B7891A]/30 bg-[#B7891A]/10 text-ink dark:text-ink-3 text-sm rounded-lg flex flex-col gap-2 relative text-left">
+      <button
+        type="button"
+        onClick={onClose}
+        className="absolute top-3 right-3 text-[#B7891A]/60 hover:text-[#B7891A] transition-colors"
+      >
+        <X className="w-4 h-4" />
+      </button>
+      <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.16em] text-[#B7891A] font-semibold">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#B7891A]" />
+        SECURITY WARNING · ATTEMPTS EXCEEDED
+      </div>
+      <p className="font-body text-sm leading-snug">{message}</p>
+      {remaining !== undefined && remaining !== null && (
+        <div className="font-mono text-[11px] text-[#B7891A] bg-white/50 dark:bg-black/20 p-2 rounded border border-[#B7891A]/20">
+          ⚠️ {remaining} {remaining === 1 ? 'attempt' : 'attempts'} remaining before a 15-minute security lock.
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Tab button ─────────────────────────────────────────────────────────────────
 function TabBtn({
   active,
@@ -145,19 +224,58 @@ function LoginForm() {
   const [isLoading, setIsLoading] = useState(false);
 
   // Internal (staff) error state
-  type StaffState = 'default' | 'error-creds-email' | 'error-creds-password' | 'error-server' | 'error-no-invite' | 'error-suspended' | 'error-wrong-tab';
+  type StaffState = 'default' | 'error-creds-email' | 'error-creds-password' | 'error-creds-attempts' | 'error-locked' | 'error-server' | 'error-no-invite' | 'error-suspended' | 'error-wrong-tab';
   const [staffState, setStaffState] = useState<StaffState>('default');
   const [staffWrongTab, setStaffWrongTab] = useState<string | null>(null);
 
   // Client error state
-  type ClientState = 'default' | 'error-creds-email' | 'error-creds-password' | 'error-server' | 'error-wrong-tab';
+  type ClientState = 'default' | 'error-creds-email' | 'error-creds-password' | 'error-creds-attempts' | 'error-locked' | 'error-server' | 'error-wrong-tab';
   const [clientState, setClientState] = useState<ClientState>('default');
   const [clientWrongTab, setClientWrongTab] = useState<string | null>(null);
 
   // Partner error state
-  type PartnerState = 'default' | 'error-creds' | 'error-server' | 'error-wrong-tab';
+  type PartnerState = 'default' | 'error-creds' | 'error-creds-attempts' | 'error-locked' | 'error-server' | 'error-wrong-tab';
   const [partnerState, setPartnerState] = useState<PartnerState>('default');
   const [partnerWrongTab, setPartnerWrongTab] = useState<string | null>(null);
+
+  // Shared lockout & security attempt tracking
+  const [lockedUntil, setLockedUntil] = useState<Date | null>(null);
+  const [countdown, setCountdown] = useState<string | null>(null);
+  const [lockoutMessage, setLockoutMessage] = useState<string | null>(null);
+  const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
+  const [attemptsMessage, setAttemptsMessage] = useState<string | null>(null);
+
+  // Real-time lockout countdown timer
+  useEffect(() => {
+    if (!lockedUntil) {
+      setCountdown(null);
+      return;
+    }
+
+    const updateTimer = () => {
+      const now = Date.now();
+      const diffMs = lockedUntil.getTime() - now;
+      if (diffMs <= 0) {
+        setLockedUntil(null);
+        setCountdown(null);
+        setLockoutMessage(null);
+        setRemainingAttempts(null);
+        setAttemptsMessage(null);
+        setStaffState((prev) => (prev === 'error-locked' ? 'default' : prev));
+        setClientState((prev) => (prev === 'error-locked' ? 'default' : prev));
+        setPartnerState((prev) => (prev === 'error-locked' ? 'default' : prev));
+        return;
+      }
+      const totalSec = Math.ceil(diffMs / 1000);
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      setCountdown(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
+  }, [lockedUntil]);
 
   // Forms
   const {
@@ -180,12 +298,12 @@ function LoginForm() {
 
   // ── Submit handlers ──────────────────────────────────────────────────────────
   const onStaffSubmit = async (data: StaffLoginForm) => {
+    if (lockedUntil) return;
     setIsLoading(true);
     setStaffState('default');
     setStaffWrongTab(null);
     try {
       const res = await authApi.login({ email: data.email, password: data.password, login_context: 'internal' });
-      // authApi.login returns { success, message, data: { user, accessToken } }
       const user = (res as any)?.data?.user;
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
@@ -194,23 +312,51 @@ function LoginForm() {
       const role = roles[0] || 'staff';
       routeByRole(role);
     } catch (err) {
-      const error = err as AxiosError<{ message: string; error?: string; correct_tab?: string }>;
-      const msg  = error.response?.data?.message || '';
-      const code = error.response?.data?.error || '';
-      if (code === 'WRONG_TAB') {
-        setStaffWrongTab(error.response?.data?.correct_tab || null);
+      const error = err as AxiosError<{
+        message: string;
+        error?: string;
+        correct_tab?: string;
+        locked_until?: string;
+        retry_after_seconds?: number;
+        remaining_attempts?: number;
+      }>;
+      const dataRes = error.response?.data;
+      const msg  = dataRes?.message || '';
+      const code = dataRes?.error || '';
+      const status = error.response?.status;
+
+      if (code === 'ACCOUNT_LOCKED' || status === 423 || (status === 429 && msg.includes('locked'))) {
+        const lockDate = dataRes?.locked_until
+          ? new Date(dataRes.locked_until)
+          : new Date(Date.now() + (dataRes?.retry_after_seconds || 900) * 1000);
+        setLockedUntil(lockDate);
+        setLockoutMessage(msg || 'Account temporarily locked due to 5 consecutive failed login attempts.');
+        setStaffState('error-locked');
+      } else if (code === 'WRONG_TAB') {
+        setStaffWrongTab(dataRes?.correct_tab || null);
         setStaffState('error-wrong-tab');
-      } else if (msg.includes('suspended')) setStaffState('error-suspended');
-      else if (msg.includes('inactive') || msg.includes('invite')) setStaffState('error-no-invite');
-      else if (msg.includes('Credentials do not match')) setStaffState('error-creds-email');
-      else if (msg.includes('Incorrect credentials')) setStaffState('error-creds-password');
-      else setStaffState('error-server');
+      } else if (msg.includes('suspended')) {
+        setStaffState('error-suspended');
+      } else if (msg.includes('inactive') || msg.includes('invite')) {
+        setStaffState('error-no-invite');
+      } else if (dataRes?.remaining_attempts !== undefined) {
+        setRemainingAttempts(dataRes.remaining_attempts);
+        setAttemptsMessage(msg);
+        setStaffState('error-creds-attempts');
+      } else if (msg.includes('Credentials do not match')) {
+        setStaffState('error-creds-email');
+      } else if (msg.includes('Incorrect credentials')) {
+        setStaffState('error-creds-password');
+      } else {
+        setStaffState('error-server');
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
   const onClientSubmit = async (data: ClientLoginForm) => {
+    if (lockedUntil) return;
     setIsLoading(true);
     setClientState('default');
     setClientWrongTab(null);
@@ -224,26 +370,51 @@ function LoginForm() {
       const role = roles[0] || 'client';
       routeByRole(role);
     } catch (err) {
-      const error = err as AxiosError<{ message: string; error?: string; correct_tab?: string }>;
-      const msg  = error.response?.data?.message || '';
-      const code = error.response?.data?.error || '';
-      if (code === 'WRONG_TAB') {
-        setClientWrongTab(error.response?.data?.correct_tab || null);
+      const error = err as AxiosError<{
+        message: string;
+        error?: string;
+        correct_tab?: string;
+        locked_until?: string;
+        retry_after_seconds?: number;
+        remaining_attempts?: number;
+      }>;
+      const dataRes = error.response?.data;
+      const msg  = dataRes?.message || '';
+      const code = dataRes?.error || '';
+      const status = error.response?.status;
+
+      if (code === 'ACCOUNT_LOCKED' || status === 423 || (status === 429 && msg.includes('locked'))) {
+        const lockDate = dataRes?.locked_until
+          ? new Date(dataRes.locked_until)
+          : new Date(Date.now() + (dataRes?.retry_after_seconds || 900) * 1000);
+        setLockedUntil(lockDate);
+        setLockoutMessage(msg || 'Account temporarily locked due to 5 consecutive failed login attempts.');
+        setClientState('error-locked');
+      } else if (code === 'WRONG_TAB') {
+        setClientWrongTab(dataRes?.correct_tab || null);
         setClientState('error-wrong-tab');
-      } else if (msg.includes('Credentials do not match')) setClientState('error-creds-email');
-      else if (msg.includes('Incorrect credentials')) setClientState('error-creds-password');
-      else setClientState('error-server');
+      } else if (dataRes?.remaining_attempts !== undefined) {
+        setRemainingAttempts(dataRes.remaining_attempts);
+        setAttemptsMessage(msg);
+        setClientState('error-creds-attempts');
+      } else if (msg.includes('Credentials do not match')) {
+        setClientState('error-creds-email');
+      } else if (msg.includes('Incorrect credentials') || msg.includes('Incorrect passkey')) {
+        setClientState('error-creds-password');
+      } else {
+        setClientState('error-server');
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
   const onPartnerSubmit = async (data: PartnerLoginForm) => {
+    if (lockedUntil) return;
     setIsLoading(true);
     setPartnerState('default');
     setPartnerWrongTab(null);
     try {
-      // Partners authenticate with email + passkey (passkey treated as password for now)
       const res = await authApi.login({ email: data.email, password: data.passkey, login_context: 'partner' });
       const user = (res as any)?.data?.user;
       if (user?.theme_preference) {
@@ -253,15 +424,38 @@ function LoginForm() {
       const role = roles[0] || 'partner';
       routeByRole(role);
     } catch (err) {
-      const error = err as AxiosError<{ message: string; error?: string; correct_tab?: string }>;
-      const msg  = error.response?.data?.message || '';
-      const code = error.response?.data?.error || '';
-      if (code === 'WRONG_TAB') {
-        setPartnerWrongTab(error.response?.data?.correct_tab || null);
+      const error = err as AxiosError<{
+        message: string;
+        error?: string;
+        correct_tab?: string;
+        locked_until?: string;
+        retry_after_seconds?: number;
+        remaining_attempts?: number;
+      }>;
+      const dataRes = error.response?.data;
+      const msg  = dataRes?.message || '';
+      const code = dataRes?.error || '';
+      const status = error.response?.status;
+
+      if (code === 'ACCOUNT_LOCKED' || status === 423 || (status === 429 && msg.includes('locked'))) {
+        const lockDate = dataRes?.locked_until
+          ? new Date(dataRes.locked_until)
+          : new Date(Date.now() + (dataRes?.retry_after_seconds || 900) * 1000);
+        setLockedUntil(lockDate);
+        setLockoutMessage(msg || 'Account temporarily locked due to 5 consecutive failed login attempts.');
+        setPartnerState('error-locked');
+      } else if (code === 'WRONG_TAB') {
+        setPartnerWrongTab(dataRes?.correct_tab || null);
         setPartnerState('error-wrong-tab');
-      } else if (msg.includes('Credentials do not match') || msg.includes('Incorrect credentials'))
+      } else if (dataRes?.remaining_attempts !== undefined) {
+        setRemainingAttempts(dataRes.remaining_attempts);
+        setAttemptsMessage(msg);
+        setPartnerState('error-creds-attempts');
+      } else if (msg.includes('Credentials do not match') || msg.includes('Incorrect credentials')) {
         setPartnerState('error-creds');
-      else setPartnerState('error-server');
+      } else {
+        setPartnerState('error-server');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -403,6 +597,20 @@ function LoginForm() {
                   />
                 )}
 
+                {staffState === 'error-locked' && (
+                  <LockoutAlert
+                    message={lockoutMessage || 'Account has been temporarily locked due to 5 consecutive failed login attempts.'}
+                    countdown={countdown}
+                    onClose={() => setStaffState('default')}
+                  />
+                )}
+                {staffState === 'error-creds-attempts' && (
+                  <WarningAlert
+                    message={attemptsMessage || 'Incorrect credentials.'}
+                    remaining={remainingAttempts}
+                    onClose={() => setStaffState('default')}
+                  />
+                )}
                 {staffState === 'error-creds-email' && (
                   <ErrorAlert
                     message="Credentials do not match our records. Please check your email."
@@ -429,9 +637,10 @@ function LoginForm() {
                       <input
                         id="staff-email"
                         type="email"
+                        disabled={!!lockedUntil}
                         placeholder="name@phoennixai.com"
                         {...regStaff('email')}
-                        className="input-field w-full"
+                        className="input-field w-full disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                       {staffErrors.email && (
                         <p className="mt-1 text-xs text-red-500 font-body">{staffErrors.email.message}</p>
@@ -443,9 +652,10 @@ function LoginForm() {
                       <input
                         id="staff-password"
                         type="password"
+                        disabled={!!lockedUntil}
                         placeholder="••••••••"
                         {...regStaff('password')}
-                        className="input-field w-full"
+                        className="input-field w-full disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                       {staffErrors.password && (
                         <p className="mt-1 text-xs text-red-500 font-body">{staffErrors.password.message}</p>
@@ -453,8 +663,16 @@ function LoginForm() {
                     </div>
 
                     <div className="pt-1">
-                      <button type="submit" disabled={isLoading} className="btn-primary w-full">
-                        {isLoading ? 'Authenticating...' : 'Sign In'}
+                      <button
+                        type="submit"
+                        disabled={isLoading || !!lockedUntil}
+                        className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {lockedUntil
+                          ? `Account Locked (${countdown || 'Cooldown'})`
+                          : isLoading
+                          ? 'Authenticating...'
+                          : 'Sign In'}
                       </button>
                     </div>
 
@@ -483,6 +701,20 @@ function LoginForm() {
                   />
                 )}
 
+                {clientState === 'error-locked' && (
+                  <LockoutAlert
+                    message={lockoutMessage || 'Account has been temporarily locked due to 5 consecutive failed login attempts.'}
+                    countdown={countdown}
+                    onClose={() => setClientState('default')}
+                  />
+                )}
+                {clientState === 'error-creds-attempts' && (
+                  <WarningAlert
+                    message={attemptsMessage || 'Incorrect security passkey.'}
+                    remaining={remainingAttempts}
+                    onClose={() => setClientState('default')}
+                  />
+                )}
                 {clientState === 'error-creds-email' && (
                   <ErrorAlert
                     message="Credentials do not match our records. Please check your email."
@@ -508,9 +740,10 @@ function LoginForm() {
                     <input
                       id="client-email"
                       type="email"
+                      disabled={!!lockedUntil}
                       placeholder="you@company.com"
                       {...regClient('email')}
-                      className="input-field w-full"
+                      className="input-field w-full disabled:opacity-60 disabled:cursor-not-allowed"
                     />
                     {clientErrors.email && (
                       <p className="mt-1 text-xs text-red-500 font-body">{clientErrors.email.message}</p>
@@ -522,9 +755,10 @@ function LoginForm() {
                     <input
                       id="client-password"
                       type="password"
+                      disabled={!!lockedUntil}
                       placeholder="••••••••"
                       {...regClient('password')}
-                      className="input-field w-full"
+                      className="input-field w-full disabled:opacity-60 disabled:cursor-not-allowed"
                     />
                     {clientErrors.password && (
                       <p className="mt-1 text-xs text-red-500 font-body">{clientErrors.password.message}</p>
@@ -532,8 +766,16 @@ function LoginForm() {
                   </div>
 
                   <div className="pt-1">
-                    <button type="submit" disabled={isLoading} className="btn-primary w-full">
-                      {isLoading ? 'Authenticating...' : 'Sign In'}
+                    <button
+                      type="submit"
+                      disabled={isLoading || !!lockedUntil}
+                      className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {lockedUntil
+                        ? `Account Locked (${countdown || 'Cooldown'})`
+                        : isLoading
+                        ? 'Authenticating...'
+                        : 'Sign In'}
                     </button>
                   </div>
 
@@ -561,6 +803,20 @@ function LoginForm() {
                   />
                 )}
 
+                {partnerState === 'error-locked' && (
+                  <LockoutAlert
+                    message={lockoutMessage || 'Account has been temporarily locked due to 5 consecutive failed login attempts.'}
+                    countdown={countdown}
+                    onClose={() => setPartnerState('default')}
+                  />
+                )}
+                {partnerState === 'error-creds-attempts' && (
+                  <WarningAlert
+                    message={attemptsMessage || 'Incorrect partner passkey.'}
+                    remaining={remainingAttempts}
+                    onClose={() => setPartnerState('default')}
+                  />
+                )}
                 {partnerState === 'error-creds' && (
                   <ErrorAlert
                     message="Credentials do not match our records. Please check your email and passkey."
@@ -586,9 +842,10 @@ function LoginForm() {
                     <input
                       id="partner-email"
                       type="email"
+                      disabled={!!lockedUntil}
                       placeholder="partner@company.com"
                       {...regPartner('email')}
-                      className="input-field w-full"
+                      className="input-field w-full disabled:opacity-60 disabled:cursor-not-allowed"
                     />
                     {partnerErrors.email && (
                       <p className="mt-1 text-xs text-red-500 font-body">{partnerErrors.email.message}</p>
@@ -600,9 +857,10 @@ function LoginForm() {
                     <input
                       id="partner-passkey"
                       type="password"
+                      disabled={!!lockedUntil}
                       placeholder="••••••••"
                       {...regPartner('passkey')}
-                      className="input-field w-full"
+                      className="input-field w-full disabled:opacity-60 disabled:cursor-not-allowed"
                     />
                     {partnerErrors.passkey && (
                       <p className="mt-1 text-xs text-red-500 font-body">{partnerErrors.passkey.message}</p>
@@ -610,8 +868,16 @@ function LoginForm() {
                   </div>
 
                   <div className="pt-1">
-                    <button type="submit" disabled={isLoading} className="btn-primary w-full">
-                      {isLoading ? 'Authenticating...' : 'Access Partner Portal'}
+                    <button
+                      type="submit"
+                      disabled={isLoading || !!lockedUntil}
+                      className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {lockedUntil
+                        ? `Access Locked (${countdown || 'Cooldown'})`
+                        : isLoading
+                        ? 'Authenticating...'
+                        : 'Access Partner Portal'}
                     </button>
                   </div>
 

@@ -10,7 +10,7 @@ import {
   Sparkles,
   Plus
 } from 'lucide-react';
-import { DeliveryTab } from './types';
+import { DeliveryTab, DeliveryProject } from './types';
 import { toast } from '@/lib/toast';
 
 import { toggleProjectStar } from '@/lib/deliveryApi';
@@ -18,27 +18,36 @@ import { toggleProjectStar } from '@/lib/deliveryApi';
 interface DeliveryHeaderProps {
   selectedProjectId?: string;
   selectedProjectName: string;
+  selectedSprintName?: string;
+  selectedSprintProgress?: number;
   isStarred?: boolean;
   onToggleStar?: () => void;
   activeTab: DeliveryTab;
   onSelectTab: (tab: DeliveryTab) => void;
   onOpenSprintModal: () => void;
   onOpenKairos?: () => void;
+  projects?: DeliveryProject[];
+  onSelectProject?: (id: string, project?: DeliveryProject) => void;
 }
 
 export function DeliveryHeader({
   selectedProjectId,
   selectedProjectName,
+  selectedSprintName,
+  selectedSprintProgress,
   isStarred: isStarredProp,
   onToggleStar,
   activeTab,
   onSelectTab,
   onOpenSprintModal,
   onOpenKairos,
+  projects,
+  onSelectProject,
 }: DeliveryHeaderProps) {
   const [isStarred, setIsStarred] = useState(isStarredProp ?? true);
   const [status, setStatus] = useState<'on_track' | 'at_risk' | 'delayed'>('on_track');
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
+  const [showProjectDropdown, setShowProjectDropdown] = useState(false);
 
   useEffect(() => {
     if (isStarredProp !== undefined) {
@@ -69,8 +78,9 @@ export function DeliveryHeader({
     }
   };
 
-  // Upper navigation tabs (EXCLUDING 'projects' as specifically requested by the user)
+  // Upper navigation tabs
   const tabs: { id: DeliveryTab; label: string; badge?: string }[] = [
+    { id: 'projects', label: 'Projects' },
     { id: 'overview', label: 'Overview' },
     { id: 'list', label: 'List' },
     { id: 'board', label: 'Kaban' },
@@ -97,14 +107,69 @@ export function DeliveryHeader({
         {/* Left Side: Project Switcher, Star, Isolated, Status, Avatars */}
         <div className="flex items-center gap-3">
           {/* Project selector */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-stone/30 dark:border-stone/20 bg-[#F9F8F5] dark:bg-[#22272A] hover:border-stone/50 transition-colors cursor-pointer">
-            <div className="w-5 h-5 rounded-md bg-[#3E4F55] text-white flex items-center justify-center font-mono text-[11px] font-bold">
-              {selectedProjectName[0]}
-            </div>
-            <span className="font-serif text-xs font-bold text-ink dark:text-off-white">
-              {selectedProjectName}
-            </span>
-            <ChevronDown className="w-3 h-3 text-ink-4" />
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowProjectDropdown(!showProjectDropdown)}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-stone/30 dark:border-stone/20 bg-[#F9F8F5] dark:bg-[#22272A] hover:border-stone/50 transition-colors cursor-pointer"
+              title="Switch project"
+            >
+              <div className="w-5 h-5 rounded-md bg-[#3E4F55] text-white flex items-center justify-center font-mono text-[11px] font-bold">
+                {selectedProjectName ? selectedProjectName[0] : 'K'}
+              </div>
+              <span className="font-serif text-xs font-bold text-ink dark:text-off-white">
+                {selectedProjectName}
+              </span>
+              <ChevronDown className={`w-3 h-3 text-ink-4 transition-transform ${showProjectDropdown ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showProjectDropdown && projects && projects.length > 0 && (
+              <div className="absolute top-10 left-0 w-64 max-h-80 overflow-y-auto bg-white dark:bg-[#1E2427] border border-stone/30 dark:border-stone/20 rounded-xl shadow-2xl py-1 z-40 animate-fadeIn">
+                <div className="px-3 py-1.5 text-[10px] font-mono text-ink-4 uppercase tracking-wider font-semibold border-b border-stone/15 dark:border-stone/10 flex items-center justify-between">
+                  <span>Projects</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectTab('projects');
+                      setShowProjectDropdown(false);
+                    }}
+                    className="text-[#4A5D64] hover:underline"
+                  >
+                    View All
+                  </button>
+                </div>
+                {projects.map((p) => {
+                  const isCur = p.id === selectedProjectId;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        if (onSelectProject) {
+                          onSelectProject(p.id, p);
+                        }
+                        if (activeTab === 'projects') {
+                          onSelectTab('board');
+                        }
+                        setShowProjectDropdown(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 hover:bg-stone/10 flex items-center gap-2 font-serif text-xs transition-colors ${
+                        isCur
+                          ? 'font-bold text-ink dark:text-off-white bg-stone/15 dark:bg-stone/10'
+                          : 'text-ink-2 dark:text-slate-light'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-xs shrink-0"
+                        style={{ backgroundColor: p.iconColor || '#3E4F55' }}
+                      />
+                      <span className="truncate flex-1">{p.name}</span>
+                      {isCur && <span className="font-mono text-[10px] text-olive font-semibold">Active</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Favorite Star */}
@@ -200,14 +265,17 @@ export function DeliveryHeader({
           >
             <Flame className="w-3.5 h-3.5 text-[#F5B745] fill-[#F5B745]" />
             <span className="font-mono text-xs font-bold text-ink dark:text-off-white">
-              Sprint 12
+              {selectedSprintName || 'Sprint 12'}
             </span>
             {/* Progress indicator */}
             <div className="w-12 h-1.5 rounded-full bg-stone/30 dark:bg-stone/20 overflow-hidden">
-              <div className="w-[58%] h-full bg-[#4E752D] rounded-full" />
+              <div
+                className="h-full bg-[#4E752D] rounded-full transition-all"
+                style={{ width: `${selectedSprintProgress ?? 58}%` }}
+              />
             </div>
             <span className="font-mono text-[10.5px] font-semibold text-ink-4">
-              58%
+              {selectedSprintProgress ?? 58}%
             </span>
             <ChevronDown className="w-3 h-3 text-ink-4 group-hover:text-ink transition-colors" />
           </button>

@@ -7,6 +7,19 @@ import { toast } from '@/lib/toast';
 interface BriefReviewModalProps {
   isOpen: boolean;
   onClose: () => void;
+  event?: {
+    id?: string;
+    title?: string;
+    time?: string;
+    startTime?: string;
+    endTime?: string;
+    location?: string;
+    category?: string;
+    description?: string;
+    attendees?: Array<{ name: string; initials: string; avatarUrl?: string }>;
+  } | null;
+  onDecline?: () => void;
+  onAccept?: () => void;
   onRequestChanges?: () => void;
   onApprove?: () => void;
 }
@@ -14,27 +27,34 @@ interface BriefReviewModalProps {
 export function BriefReviewModal({
   isOpen,
   onClose,
-  onRequestChanges,
-  onApprove,
+  event,
+  onDecline,
+  onAccept,
 }: BriefReviewModalProps) {
   if (!isOpen) return null;
 
-  const handleApprove = () => {
-    if (onApprove) {
-      onApprove();
+  const handleAccept = () => {
+    if (onAccept) {
+      onAccept();
     } else {
-      toast.success('Documents Approved', 'Meeting prep and brief materials approved.');
+      toast.success('Meeting Accepted', 'Invitation accepted and confirmed in calendar.');
       onClose();
     }
   };
 
-  const handleRequestChanges = () => {
-    if (onRequestChanges) {
-      onRequestChanges();
+  const handleDecline = () => {
+    if (onDecline) {
+      onDecline();
     } else {
+      toast.info('Meeting Declined', 'Invitation declined.');
       onClose();
     }
   };
+
+  const displayTitle = event?.title || 'KAIZEN OS brief review — Precious · 11am';
+  const displayTime = event?.time || (event?.startTime && event?.endTime ? `${event.startTime} - ${event.endTime}` : '11:00 - 11:45');
+  const displayLocation = event?.location || 'Google Meet';
+  const displayDesc = event?.description || 'Review auth screen QA results, ONB-002 stepper demo, and confirm sprint 12 priorities.';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/50 dark:bg-black/70 backdrop-blur-xs animate-fadeIn">
@@ -45,7 +65,7 @@ export function BriefReviewModal({
         {/* Header */}
         <div className="px-6 py-4.5 border-b border-stone/30 dark:border-stone/15 flex items-center justify-between shrink-0">
           <h2 className="font-serif text-lg font-semibold text-ink dark:text-off-white">
-            KAIZEN OS brief review &mdash; Precious - 11am
+            {displayTitle}
           </h2>
           <button
             onClick={onClose}
@@ -64,7 +84,7 @@ export function BriefReviewModal({
               TIME
             </div>
             <div className="font-serif text-base font-semibold text-ink dark:text-off-white">
-              11:00 - 11:45
+              {displayTime}
             </div>
           </div>
 
@@ -74,7 +94,7 @@ export function BriefReviewModal({
               LOCATION
             </div>
             <div className="font-serif text-base text-ink dark:text-off-white">
-              Google Meet
+              {displayLocation}
             </div>
           </div>
 
@@ -135,7 +155,7 @@ export function BriefReviewModal({
               CONTEXT
             </div>
             <div className="font-serif italic text-xs text-[#8F8D3C] dark:text-[#B6B55E] leading-relaxed">
-              Kairos has prepared context from #delivery-build (6 messages today)
+              {displayDesc}
             </div>
           </div>
         </div>
@@ -144,17 +164,17 @@ export function BriefReviewModal({
         <div className="px-6 py-4.5 border-t border-stone/30 dark:border-stone/15 flex items-center gap-3 shrink-0 bg-white dark:bg-[#1A1F22]">
           <button
             type="button"
-            onClick={handleRequestChanges}
+            onClick={handleDecline}
             className="flex-1 py-3 px-4 rounded-xl border border-stone/60 dark:border-stone/30 text-ink dark:text-off-white hover:bg-stone/10 dark:hover:bg-stone/5 font-serif text-sm font-medium transition-colors text-center"
           >
-            Request Changes
+            Decline
           </button>
           <button
             type="button"
-            onClick={handleApprove}
+            onClick={handleAccept}
             className="flex-1 py-3 px-4 rounded-xl bg-[#556970] hover:bg-[#46575D] text-white font-serif text-sm font-medium transition-colors shadow-xs text-center"
           >
-            Approve Documents
+            Accept
           </button>
         </div>
 

@@ -21,6 +21,11 @@ import { PreviewDocumentModal } from './PreviewDocumentModal';
 import { RequestChangeModal } from './RequestChangeModal';
 import { GoogleDrivePickerModal } from './GoogleDrivePickerModal';
 import { InternalReviewPage } from './InternalReviewPage';
+import {
+  ACCEPTED_DOCUMENT_EXTENSIONS,
+  detectDocumentFormat,
+  getFormatBadgeMeta,
+} from './document-viewer';
 import { toast } from '@/lib/toast';
 
 interface ActionQueueItem {
@@ -35,6 +40,8 @@ interface ActionQueueItem {
   date: string;
   source?: string;
   file_url?: string;
+  mime_type?: string;
+  metadata?: Record<string, unknown> | string | null;
   external_id?: string;
 }
 
@@ -128,6 +135,8 @@ export function AdminDocumentsDashboard() {
           previewContent: d.preview_content || d.subtitle,
           source: d.source,
           file_url: d.file_url,
+          mime_type: d.mime_type,
+          metadata: d.metadata,
           external_id: d.external_id
         }));
         setActionQueue(formatted);
@@ -245,7 +254,7 @@ export function AdminDocumentsDashboard() {
       <input
         ref={newDocInputRef}
         type="file"
-        accept=".pdf,.doc,.docx"
+        accept={ACCEPTED_DOCUMENT_EXTENSIONS}
         className="hidden"
         onChange={handleNewDocumentPicked}
         aria-label="Pick a new document to review"
@@ -319,7 +328,7 @@ export function AdminDocumentsDashboard() {
                         Upload from device
                       </div>
                       <div className="font-mono text-[10px] text-stone-400">
-                        Select PDF, Word, or local document
+                        PDF, DOCX, TXT, PPTX, or Excel (XLS/XLSX)
                       </div>
                     </div>
                   </button>
@@ -533,19 +542,36 @@ export function AdminDocumentsDashboard() {
                   No documents found for this filter.
                 </div>
               ) : (
-                filteredQueue.map((item) => (
+                filteredQueue.map((item) => {
+                  const fmtMeta = getFormatBadgeMeta(
+                    detectDocumentFormat({
+                      fileName: item.title,
+                      fileUrl: item.file_url,
+                      mimeType: item.mime_type,
+                      source: item.source,
+                      metadata: item.metadata,
+                    })
+                  );
+                  const badgeLabel =
+                    item.source === 'google_drive'
+                      ? 'GD'
+                      : !item.file_url && !item.mime_type
+                      ? 'PDF'
+                      : fmtMeta.label;
+                  const badgeClass =
+                    !item.file_url && !item.mime_type && item.source !== 'google_drive'
+                      ? 'bg-[#EFEFE8] dark:bg-[#2A3135] text-[#47B881] border-stone/30 dark:border-stone/10'
+                      : fmtMeta.softBadgeClass;
+
+                  return (
                   <div
                     key={item.id}
                     onClick={() => handleDocClick(item)}
                     className="p-4 rounded-xl bg-[#F7F6F1] dark:bg-[#15191B] border border-stone/40 dark:border-stone/20 hover:border-stone/80 dark:hover:border-stone/40 transition-colors flex items-center justify-between gap-4 cursor-pointer group shadow-2xs"
                   >
                     <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                      <div className={`w-8 h-8 rounded-lg font-mono text-[11px] font-bold flex items-center justify-center shrink-0 border ${
-                        item.source === 'google_drive' 
-                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' 
-                          : 'bg-[#EFEFE8] dark:bg-[#2A3135] text-[#47B881] border-stone/30 dark:border-stone/10'
-                      }`}>
-                        {item.source === 'google_drive' ? 'GD' : 'PDF'}
+                      <div className={`w-9 h-8 px-1 rounded-lg font-mono text-[10px] font-bold flex items-center justify-center shrink-0 border ${badgeClass}`}>
+                        {badgeLabel}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="font-mono text-[13.5px] font-medium text-[#1F2426] dark:text-off-white group-hover:text-[#556970] dark:group-hover:text-white transition-colors truncate flex items-center gap-2">
@@ -576,7 +602,8 @@ export function AdminDocumentsDashboard() {
                       </span>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

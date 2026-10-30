@@ -19,10 +19,18 @@ export interface DeliveryProject {
   lastActive: string;
   isPinned: boolean;
   isStarred: boolean;
+  isArchived?: boolean;
+  description?: string;
+  owner?: string;
+  dates?: string;
+  progress?: number;
+  openTasks?: number;
+  blockersCount?: number;
   sprints?: DeliverySprint[];
 }
 
 export type DeliveryTab =
+  | 'projects'
   | 'overview'
   | 'list'
   | 'board'

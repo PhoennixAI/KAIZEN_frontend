@@ -8,3 +8,4 @@ export * from './PortfoliosTab';
 export * from './BacklogTab';
 export * from './FilesTab';
 export * from './ArchiveTab';
+export * from './ProjectsTab';

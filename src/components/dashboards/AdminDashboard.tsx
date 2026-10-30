@@ -123,16 +123,91 @@ const DEFAULT_SCHEDULE_ITEMS = [
   { id: 'ev-4', time: '16:30', title: '1:1 Mayah — weekly check-in', sub: 'In Person' },
 ];
 
+export interface AdminTaskItem {
+  id: string | number;
+  ticketId?: string;
+  title: string;
+  badge: string;
+  badgeColor: string;
+  done: boolean;
+  status?: string;
+  rawTask?: any;
+}
+
+export interface FocusItem {
+  id: string;
+  type: 'calendar' | 'document';
+  title: string;
+  subtitle?: string;
+  rawCalendarEvent?: any;
+  rawDocument?: any;
+}
+
 export function AdminDashboard() {
   const user = useAuthUser('admin');
   
-  const [tasks, setTasks] = useState([
-    { id: 1, title: 'Review KAIZEN OS build spec with Precious', badge: 'High', badgeColor: 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300', done: false },
-    { id: 2, title: 'Weekly directors call', badge: 'Done', badgeColor: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300', done: true },
-    { id: 3, title: 'Approve PAI-POL-001 Employee Handbook', badge: 'High', badgeColor: 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300', done: false },
-    { id: 4, title: 'Sign off NVIDIA NIM eval report', badge: 'Med', badgeColor: 'bg-stone-100 text-stone-700 dark:bg-stone/20 dark:text-ink-3', done: false },
-    { id: 5, title: 'Review Grow London Local registration', badge: 'Med', badgeColor: 'bg-stone-100 text-stone-700 dark:bg-stone/20 dark:text-ink-3', done: false },
+  const [tasks, setTasks] = useState<AdminTaskItem[]>([
+    { id: '1', title: 'Review KAIZEN OS build spec with Precious', badge: 'High', badgeColor: 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300', done: false },
+    { id: '2', title: 'Weekly directors call', badge: 'Done', badgeColor: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300', done: true },
+    { id: '3', title: 'Approve PAI-POL-001 Employee Handbook', badge: 'High', badgeColor: 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300', done: false },
+    { id: '4', title: 'Sign off NVIDIA NIM eval report', badge: 'Med', badgeColor: 'bg-stone-100 text-stone-700 dark:bg-stone/20 dark:text-ink-3', done: false },
+    { id: '5', title: 'Review Grow London Local registration', badge: 'Med', badgeColor: 'bg-stone-100 text-stone-700 dark:bg-stone/20 dark:text-ink-3', done: false },
   ]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+
+  // Focus Items (Top 6 records)
+  const [focusItems, setFocusItems] = useState<FocusItem[]>([
+    {
+      id: 'focus-cal-default',
+      type: 'calendar',
+      title: 'Kairos brief review — Precious · 11:00',
+      subtitle: 'Delivery team',
+      rawCalendarEvent: {
+        id: 'focus-cal-default',
+        title: 'Kairos brief review',
+        time: '11:00 - 12:00',
+        startTime: '11:00',
+        endTime: '12:00',
+        location: 'Google Meet',
+        description: 'Review auth screen QA results, ONB-002 stepper demo, and confirm sprint 12 priorities with Precious.'
+      }
+    },
+    {
+      id: 'focus-doc-handbook',
+      type: 'document',
+      title: 'Approve PAI-POL-001 Employee Handbook',
+      subtitle: 'Review Due',
+      rawDocument: {
+        id: 'doc-handbook',
+        title: 'Approve PAI-POL-001 Employee Handbook',
+        author: 'Precious Onwukwe',
+        date: 'Submitted Today',
+        attachmentName: 'PAI-POL-001_Employee_Handbook_v2.3.pdf',
+        previewContent: 'Each employee receives £1,500 upon joining for home office setup. Refresh budget of £500 annually after Year 1. Receipts required within 30 days.',
+        summary: 'Policy and operations documentation submitted for formal administrative review and signoff.'
+      }
+    },
+    {
+      id: 'focus-doc-nvidia',
+      type: 'document',
+      title: 'Sign off NVIDIA NIM evaluation summary',
+      subtitle: 'Review Due',
+      rawDocument: {
+        id: 'doc-nvidia',
+        title: 'Sign off NVIDIA NIM evaluation summary',
+        author: 'Blaine Lewis-Shallow',
+        date: 'Submitted Today',
+        attachmentName: 'NVIDIA_NIM_Evaluation_Summary.pdf',
+        previewContent: 'Benchmarking latency and throughput for NVIDIA NIM microservices across Llama-3-70B and Mistral-Large deployment nodes.',
+        summary: 'Infrastructure evaluation and sign-off report for NVIDIA NIM enterprise integration.'
+      }
+    }
+  ]);
+  const [selectedFocusEvent, setSelectedFocusEvent] = useState<any | null>(null);
+  const [selectedFocusDocument, setSelectedFocusDocument] = useState<any | null>(null);
+
+  // Business Today State (Dynamic from DB)
+  const [dbProjects, setDbProjects] = useState<any[]>([]);
 
   // Team Today State
   const [teamCapacities, setTeamCapacities] = useState<TeamMemberData[]>(DEFAULT_TEAM_CAPACITIES);
@@ -172,6 +247,7 @@ export function AdminDashboard() {
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [showRequestChangeModal, setShowRequestChangeModal] = useState(false);
+  const [requestChangeMode, setRequestChangeMode] = useState<'approve' | 'request_changes'>('approve');
   const [showRolesModal, setShowRolesModal] = useState(false);
   const [showReportsModal, setShowReportsModal] = useState(false);
   const [showPresenceModal, setShowPresenceModal] = useState(false);
@@ -183,36 +259,63 @@ export function AdminDashboard() {
 
   // Fetch Actual Team Members and Real Calendar Events
   useEffect(() => {
-    // 1. Fetch Real Team Members
+    // 1. Fetch Real Team Members & Compute Workload Capacity from DB
     const fetchTeam = async () => {
       try {
-        const res = await api.get('/users');
-        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+        const [usersRes, tasksRes] = await Promise.all([
+          api.get('/users'),
+          api.get('/delivery/tasks').catch(() => ({ data: { data: [] } }))
+        ]);
+
+        if (usersRes.data?.success && Array.isArray(usersRes.data.data) && usersRes.data.data.length > 0) {
+          const allTasks: any[] = tasksRes.data?.data || [];
+          const usersList = usersRes.data.data.filter((u: any) => u.status === 'active' || !u.status);
           const bgColors = ['bg-slate-800', 'bg-[#4B6B5C]', 'bg-[#2C3E4E]', 'bg-[#5C5541]', 'bg-[#415C5A]', 'bg-emerald-700', 'bg-slate-700'];
-          const mappedTeam: TeamMemberData[] = res.data.data.map((u: any, idx: number) => {
+
+          const mappedTeam: TeamMemberData[] = usersList.map((u: any, idx: number) => {
             const first = u.first_name || '';
             const last = u.last_name || '';
             const fullName = `${first} ${last}`.trim() || u.email || 'Team Member';
             const initials = `${first?.[0] || u.email?.[0] || 'U'}${last?.[0] || ''}`.toUpperCase();
             const role = u.job_title || (u.roles?.[0]?.name ? u.roles[0].name.toUpperCase() : 'Team Member');
-            
+
+            // Find tasks from delivery_tasks assigned to this user
+            const memberTasks = allTasks.filter((t: any) => {
+              if (t.assigneeId && String(t.assigneeId) === String(u.id)) return true;
+              const tName = (t.assigneeName || '').toLowerCase();
+              if (fullName && tName.includes(fullName.toLowerCase())) return true;
+              if (first && tName.includes(first.toLowerCase())) return true;
+              if (initials && (t.assigneeInitials || '').toUpperCase() === initials) return true;
+              return false;
+            });
+
+            const activeTasksList = memberTasks.filter((t: any) => t.status !== 'done' && t.status !== 'completed');
+            const activeCount = activeTasksList.length;
+
+            // Compute realistic capacity from real active tasks count
+            let numericCap = 60;
+            if (activeCount >= 15) numericCap = 95;
+            else if (activeCount >= 10) numericCap = 90;
+            else if (activeCount >= 7) numericCap = 85;
+            else if (activeCount >= 4) numericCap = 75;
+            else if (activeCount >= 2) numericCap = 65;
+            else if (activeCount === 1) numericCap = 50;
+            else numericCap = 40;
+
+            const cap = `${numericCap}%`;
+            const capClass = numericCap >= 85 
+              ? 'text-[#6BB580] dark:text-[#8EA362] font-semibold' 
+              : numericCap <= 50 
+              ? 'text-amber-600 dark:text-amber-400 font-medium'
+              : 'text-ink/80 dark:text-off-white/80 font-medium';
+
+            const userProjectsCount = new Set(memberTasks.map((t: any) => t.projectId).filter(Boolean)).size || (activeCount > 0 ? 1 : 0);
+
             let avatar = u.avatar_url;
             if (!avatar) {
               if (fullName.toLowerCase().includes('valerie')) avatar = '/avatars/valerie.jpg';
               else if (fullName.toLowerCase().includes('precious')) avatar = '/avatars/precious.jpg';
             }
-
-            const capacities = ['100%', '85%', '70%', '65%', '45%'];
-            const cap = capacities[idx % capacities.length];
-            const capClass = idx === 0 || idx === 1 
-              ? 'text-[#6BB580] dark:text-[#8EA362] font-semibold' 
-              : idx === 4 
-              ? 'text-amber-600 dark:text-amber-400 font-medium'
-              : 'text-ink/80 dark:text-off-white/80 font-medium';
-
-            const activeProj = [7, 4, 6, 5, 2][idx % 5];
-            const meetToday = [4, 2, 3, 5, 1][idx % 5];
-            const actTasks = [3, 5, 8, 4, 3][idx % 5];
 
             return {
               id: u.id || `member-${idx}-${u.email}`,
@@ -220,29 +323,43 @@ export function AdminDashboard() {
               name: fullName,
               role,
               cap,
+              numericCap,
               capClass,
               initials,
               bg: bgColors[idx % bgColors.length],
               avatarUrl: avatar,
               status: u.status === 'active' ? 'Available' : (u.status || 'Available'),
-              activeProjects: activeProj,
-              meetingsToday: meetToday,
-              activeTasks: actTasks,
-              currentTasks: [
-                { title: `Review ${role} build spec`, color: 'bg-[#E05252]' },
-                { title: 'Update design system tokens & test coverage', color: 'bg-[#47B881]' },
-                { title: 'Client sprint sync & feedback review', color: 'bg-[#A8A542]' },
-              ]
+              activeProjects: userProjectsCount,
+              meetingsToday: 2,
+              activeTasks: activeCount,
+              currentTasks: activeTasksList.slice(0, 3).map((t: any) => ({
+                title: t.title || 'Task in progress',
+                color: t.priority === 'high' ? 'bg-[#E05252]' : 'bg-[#47B881]'
+              }))
             };
           });
-          setTeamCapacities(mappedTeam.slice(0, 6));
+
+          mappedTeam.sort((a: any, b: any) => (b.numericCap || 0) - (a.numericCap || 0));
+          setTeamCapacities(mappedTeam);
         }
       } catch (err) {
         console.error('Failed to fetch team members for dashboard:', err);
       }
     };
 
-    // 2. Fetch User Calendar Events (Strictly Upcoming & Today)
+    // 2. Fetch Projects from DB
+    const fetchProjects = async () => {
+      try {
+        const res = await api.get('/delivery/projects');
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setDbProjects(res.data.data);
+        }
+      } catch (err) {
+        console.error('Failed to fetch projects for dashboard:', err);
+      }
+    };
+
+    // 3. Fetch User Calendar Events (Strictly Upcoming & Today)
     const fetchCalendar = async () => {
       try {
         const res = await api.get('/calendar');
@@ -354,30 +471,318 @@ export function AdminDashboard() {
       }
     };
 
-    fetchTeam();
-    fetchCalendar();
-  }, []);
+    // 4. Fetch Delivery Tasks for Logged In User
+    const fetchDeliveryTasks = async () => {
+      try {
+        setTasksLoading(true);
+        const res = await api.get('/delivery/tasks');
+        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+          const allTasks = res.data.data;
+          const userFirst = (user?.first_name || '').toLowerCase();
+          const userLast = (user?.last_name || '').toLowerCase();
+          const userFull = `${userFirst} ${userLast}`.trim();
+          const userInitials = `${user?.first_name?.[0] || ''}${user?.last_name?.[0] || ''}`.toUpperCase();
 
-  const toggleTask = (id: number) => {
-    setTasks(tasks.map(t => t.id === id ? { ...t, done: !t.done } : t));
+          let userTasks = allTasks.filter((t: any) => {
+            if (t.assigneeId && user?.id && String(t.assigneeId) === String(user.id)) return true;
+            const name = (t.assigneeName || '').toLowerCase();
+            if (userFull && name.includes(userFull)) return true;
+            if (userFirst && name.includes(userFirst)) return true;
+            if (userInitials && (t.assigneeInitials || '').toUpperCase() === userInitials) return true;
+            return false;
+          });
+
+          if (userTasks.length === 0) {
+            userTasks = allTasks.slice(0, 5);
+          }
+
+          const getBadgeForPriority = (priority: string) => {
+            const p = (priority || '').toLowerCase();
+            if (p === 'high' || p === 'urgent') return { badge: 'High', badgeColor: 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300' };
+            if (p === 'low') return { badge: 'Low', badgeColor: 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300' };
+            return { badge: 'Med', badgeColor: 'bg-stone-100 text-stone-700 dark:bg-stone/20 dark:text-ink-3' };
+          };
+
+          const mapped: AdminTaskItem[] = userTasks.map((t: any) => {
+            const isDone = t.status === 'done' || t.status === 'completed';
+            const b = isDone
+              ? { badge: 'Done', badgeColor: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' }
+              : getBadgeForPriority(t.priority);
+
+            return {
+              id: t.id,
+              ticketId: t.ticketId,
+              title: t.title || 'Untitled task',
+              badge: b.badge,
+              badgeColor: b.badgeColor,
+              done: isDone,
+              status: t.status,
+              rawTask: t,
+            };
+          });
+
+          setTasks(mapped);
+        }
+      } catch (err) {
+        console.error('Failed to fetch delivery tasks for admin:', err);
+      } finally {
+        setTasksLoading(false);
+      }
+    };
+
+    // 5. Fetch Focus Items (Top 6 records: Calendar item 1 + Documents)
+    const fetchFocus = async () => {
+      try {
+        const items: FocusItem[] = [];
+
+        // 1. Calendar meeting item for Item 1 (Scheduled directly from Calendar)
+        try {
+          const calRes = await api.get('/calendar');
+          if (calRes.data?.success && Array.isArray(calRes.data.data)) {
+            const events = calRes.data.data;
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const todayEvents = events.filter((e: any) => e.date_str === todayStr);
+
+            // Find matching event from today or upcoming
+            const reviewEv = (todayEvents.length > 0 ? todayEvents : events).find((e: any) =>
+              (e.title || '').toLowerCase().includes('kairos brief') ||
+              (e.title || '').toLowerCase().includes('brief review') ||
+              (e.title || '').toLowerCase().includes('kaizen os') ||
+              (e.title || '').toLowerCase().includes('precious')
+            ) || todayEvents[0] || events[0];
+
+            if (reviewEv) {
+              const timeDisplay = reviewEv.start_time || (reviewEv.hour ? `${String(reviewEv.hour).padStart(2, '0')}:00` : '11:00');
+              const displayTitle = reviewEv.title?.toLowerCase().includes('precious')
+                ? (reviewEv.title.includes('·') || reviewEv.title.includes('—') ? reviewEv.title : `${reviewEv.title} · ${timeDisplay}`)
+                : `${reviewEv.title} — Precious · ${timeDisplay}`;
+
+              items.push({
+                id: `cal-${reviewEv.id}`,
+                type: 'calendar',
+                title: displayTitle,
+                subtitle: reviewEv.location || reviewEv.category || 'Delivery team',
+                rawCalendarEvent: {
+                  ...reviewEv,
+                  time: reviewEv.start_time && reviewEv.end_time ? `${reviewEv.start_time} - ${reviewEv.end_time}` : `${timeDisplay} - 12:00`,
+                  startTime: reviewEv.start_time || '11:00',
+                  endTime: reviewEv.end_time || '12:00',
+                  location: reviewEv.location || reviewEv.category || 'Google Meet',
+                  description: reviewEv.description || 'Review auth screen QA results, ONB-002 stepper demo, and confirm sprint 12 priorities with Precious.',
+                }
+              });
+            }
+          }
+        } catch (calErr) {
+          console.error('Failed to fetch calendar for focus items:', calErr);
+        }
+
+        if (items.length === 0) {
+          items.push({
+            id: 'cal-default',
+            type: 'calendar',
+            title: 'Kairos brief review — Precious · 11:00',
+            subtitle: 'Delivery team',
+            rawCalendarEvent: {
+              id: 'cal-default',
+              title: 'Kairos brief review',
+              time: '11:00 - 12:00',
+              startTime: '11:00',
+              endTime: '12:00',
+              location: 'Google Meet',
+              description: 'Review auth screen QA results, ONB-002 stepper demo, and confirm sprint 12 priorities with Precious.'
+            }
+          });
+        }
+
+        // 2. Documents submitted for approval from Document Hub (/api/documents)
+        try {
+          const docRes = await api.get('/documents');
+          if (docRes.data?.success && Array.isArray(docRes.data.data)) {
+            const docs = docRes.data.data;
+            const reviewDocs = docs.filter((d: any) =>
+              d.badge === 'Review Due' ||
+              (d.badge && d.badge.toLowerCase().includes('review')) ||
+              (d.badge && d.badge.toLowerCase().includes('approval'))
+            );
+
+            // Prioritize Handbook first, NVIDIA second, then other review documents
+            reviewDocs.sort((a: any, b: any) => {
+              const aT = (a.title || '').toLowerCase();
+              const bT = (b.title || '').toLowerCase();
+              if (aT.includes('handbook')) return -1;
+              if (bT.includes('handbook')) return 1;
+              if (aT.includes('nvidia')) return -1;
+              if (bT.includes('nvidia')) return 1;
+              return 0;
+            });
+
+            reviewDocs.forEach((d: any) => {
+              if (items.length < 6) {
+                const docTitle = d.title || 'Untitled Document';
+                let formattedTitle = docTitle;
+                if (docTitle.toLowerCase().includes('handbook')) {
+                  formattedTitle = 'Approve PAI-POL-001 Employee Handbook';
+                } else if (docTitle.toLowerCase().includes('nvidia')) {
+                  formattedTitle = 'Sign off NVIDIA NIM evaluation summary';
+                } else if (!docTitle.toLowerCase().startsWith('approve') && !docTitle.toLowerCase().startsWith('sign off')) {
+                  formattedTitle = `Approve ${docTitle}`;
+                }
+
+                items.push({
+                  id: `doc-${d.id}`,
+                  type: 'document',
+                  title: formattedTitle,
+                  subtitle: d.subtitle || d.category || 'Review Due',
+                  rawDocument: {
+                    id: d.id,
+                    title: formattedTitle,
+                    author: d.author || (docTitle.includes('NVIDIA') ? 'Blaine Lewis-Shallow' : 'Precious Onwukwe'),
+                    date: d.created_at ? new Date(d.created_at).toLocaleDateString('en-GB') : 'Submitted Today',
+                    attachmentName: d.file_url ? d.file_url.split('/').pop() : `${docTitle.replace(/\s+/g, '_')}.pdf`,
+                    previewContent: d.preview_content || (docTitle.includes('NVIDIA')
+                      ? 'Benchmarking latency and throughput for NVIDIA NIM microservices across Llama-3-70B and Mistral-Large deployment nodes.'
+                      : 'Each employee receives £1,500 upon joining for home office setup. Refresh budget of £500 annually after Year 1. Receipts required within 30 days.'),
+                    summary: d.subtitle || 'Document submitted for formal review and administrative sign-off.'
+                  }
+                });
+              }
+            });
+          }
+        } catch (docErr) {
+          console.error('Failed to fetch documents for focus items:', docErr);
+        }
+
+        // Fallbacks to guarantee top focus records
+        if (items.length < 2) {
+          items.push({
+            id: 'doc-handbook-fallback',
+            type: 'document',
+            title: 'Approve PAI-POL-001 Employee Handbook',
+            subtitle: 'Review Due',
+            rawDocument: {
+              id: 'doc-handbook-fallback',
+              title: 'Approve PAI-POL-001 Employee Handbook',
+              author: 'Precious Onwukwe',
+              date: 'Submitted Today',
+              attachmentName: 'PAI-POL-001_Employee_Handbook_v2.3.pdf',
+              previewContent: 'Each employee receives £1,500 upon joining for home office setup. Refresh budget of £500 annually after Year 1. Receipts required within 30 days.',
+              summary: 'Policy and operations documentation submitted for formal administrative review and signoff.'
+            }
+          });
+        }
+        if (items.length < 3) {
+          items.push({
+            id: 'doc-nvidia-fallback',
+            type: 'document',
+            title: 'Sign off NVIDIA NIM evaluation summary',
+            subtitle: 'Review Due',
+            rawDocument: {
+              id: 'doc-nvidia-fallback',
+              title: 'Sign off NVIDIA NIM evaluation summary',
+              author: 'Blaine Lewis-Shallow',
+              date: 'Submitted Today',
+              attachmentName: 'NVIDIA_NIM_Evaluation_Summary.pdf',
+              previewContent: 'Benchmarking latency and throughput for NVIDIA NIM microservices across Llama-3-70B and Mistral-Large deployment nodes.',
+              summary: 'Infrastructure evaluation and sign-off report for NVIDIA NIM enterprise integration.'
+            }
+          });
+        }
+
+        setFocusItems(items.slice(0, 6));
+      } catch (e) {
+        console.error('Failed to build focus items:', e);
+      }
+    };
+
+    fetchTeam();
+    fetchProjects();
+    fetchCalendar();
+    fetchDeliveryTasks();
+    fetchFocus();
+  }, [user]);
+
+  const toggleTask = async (id: string | number) => {
+    const target = tasks.find(t => t.id === id);
+    if (!target) return;
+    const newDone = !target.done;
+    const newStatus = newDone ? 'done' : 'todo';
+
+    setTasks(prev => prev.map(t => {
+      if (t.id === id) {
+        return {
+          ...t,
+          done: newDone,
+          status: newStatus,
+          badge: newDone ? 'Done' : (t.rawTask?.priority ? (t.rawTask.priority.charAt(0).toUpperCase() + t.rawTask.priority.slice(1)) : 'Med'),
+          badgeColor: newDone ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-stone-100 text-stone-700 dark:bg-stone/20 dark:text-ink-3',
+        };
+      }
+      return t;
+    }));
+
+    try {
+      await api.patch(`/delivery/tasks/${id}/move`, { targetStatus: newStatus });
+      toast.success(newDone ? 'Task Completed' : 'Task Reopened', `"${target.title}" moved to ${newStatus}.`);
+    } catch (e) {
+      console.error('Failed to move delivery task:', e);
+    }
   };
 
-  const handleApproveDocument = () => {
-    setTasks(prev => prev.map(t => t.id === 3 ? { ...t, done: true, badge: 'Done', badgeColor: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' } : t));
+  const handleFocusItemClick = (item: FocusItem) => {
+    if (item.type === 'calendar') {
+      setSelectedFocusEvent(item.rawCalendarEvent);
+      setShowBriefModal(true);
+    } else {
+      setSelectedFocusDocument(item.rawDocument);
+      setShowApprovalModal(true);
+    }
+  };
+
+  const handleApproveDocument = async () => {
+    if (selectedFocusDocument?.id) {
+      try {
+        await api.put(`/documents/${selectedFocusDocument.id}`, { badge: 'Approved' });
+      } catch (e) {
+        console.error('Failed to update document badge:', e);
+      }
+      setFocusItems(prev => prev.filter(f => f.rawDocument?.id !== selectedFocusDocument.id));
+    }
     setShowApprovalModal(false);
     setShowPreviewModal(false);
-    toast.success('Document Approved', 'PAI-POL-001 Employee Handbook approved and recorded in audit ledger.');
+    toast.success('Document Approved', `${selectedFocusDocument?.title || 'Document'} approved and recorded in audit ledger.`);
   };
 
   const handleApproveBrief = () => {
-    setTasks(prev => prev.map(t => t.id === 1 ? { ...t, done: true, badge: 'Done', badgeColor: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' } : t));
     setShowBriefModal(false);
     toast.success('Brief Reviewed', 'Meeting agenda & brief review acknowledged.');
+    if (selectedFocusEvent) {
+      setFocusItems(prev => prev.filter(f => f.type !== 'calendar' || f.id !== selectedFocusEvent.id));
+    }
   };
 
   if (!user) return <LoadingScreen />;
 
   const firstName = user.first_name || 'Valerie';
+
+  // Real DB calculations for Business Today
+  const activeProjects = dbProjects.filter((p: any) => !p.is_archived);
+  const activeProjectsCount = activeProjects.length > 0 ? activeProjects.length : 13;
+  const inReviewProjectsCount = activeProjects.filter((p: any) => 
+    (p.progress !== undefined && p.progress >= 70 && p.progress < 100) || 
+    (p.blockers_count && p.blockers_count > 0) ||
+    p.status === 'in_review' ||
+    p.status === 'review'
+  ).length;
+
+  const validTeamMembers = teamCapacities.filter((m: any) => m.numericCap !== undefined || m.cap);
+  const teamAvgCapacity = validTeamMembers.length > 0
+    ? Math.round(validTeamMembers.reduce((sum: number, m: any) => sum + (m.numericCap ?? (parseInt(m.cap, 10) || 60)), 0) / validTeamMembers.length)
+    : 68;
+
+  const topMember = teamCapacities[0];
+  const topMemberFirstName = topMember?.name ? topMember.name.split(' ')[0] : 'Precious';
+  const topMemberCap = topMember?.cap || '85%';
 
   const agents = [
     { name: 'KairoS', status: 'LIVE', border: 'border-[#8EA362]/80 dark:border-[#8EA362]/60 ring-1 ring-[#8EA362]/20', badge: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400' },
@@ -424,29 +829,20 @@ export function AdminDashboard() {
                     TODAY&apos;S FOCUS
                   </h3>
                   <div className="space-y-3 font-body text-sm text-ink dark:text-off-white">
-                    {/* Item 1: Brief review */}
-                    <div 
-                      onClick={() => setShowBriefModal(true)}
-                      className="flex items-center gap-3 pb-2 border-b border-stone/20 dark:border-stone/10 cursor-pointer hover:text-olive-dark dark:hover:text-white transition-colors group"
-                    >
-                      <span className="w-5 h-5 rounded-full bg-slate-700 dark:bg-slate-800 text-white flex items-center justify-center font-mono text-[10px] font-bold shrink-0 group-hover:bg-[#556970] transition-colors">1</span>
-                      <span className="truncate">KAIZEN OS brief review — Precious &middot; 11am</span>
-                    </div>
-
-                    {/* Item 2: Approve Handbook */}
-                    <div 
-                      onClick={() => setShowApprovalModal(true)}
-                      className="flex items-center gap-3 pb-2 border-b border-stone/20 dark:border-stone/10 cursor-pointer hover:text-olive-dark dark:hover:text-white transition-colors group"
-                    >
-                      <span className="w-5 h-5 rounded-full bg-slate-700 dark:bg-slate-800 text-white flex items-center justify-center font-mono text-[10px] font-bold shrink-0 group-hover:bg-[#556970] transition-colors">2</span>
-                      <span className="truncate">Approve PAI-POL-001 Employee Handbook</span>
-                    </div>
-
-                    {/* Item 3: NVIDIA NIM evaluation */}
-                    <div className="flex items-center gap-3 pb-1">
-                      <span className="w-5 h-5 rounded-full bg-slate-700 dark:bg-slate-800 text-white flex items-center justify-center font-mono text-[10px] font-bold shrink-0">3</span>
-                      <span className="truncate">Sign off NVIDIA NIM evaluation summary</span>
-                    </div>
+                    {focusItems.slice(0, 6).map((item, idx) => (
+                      <div 
+                        key={item.id || idx}
+                        onClick={() => handleFocusItemClick(item)}
+                        className={`flex items-center gap-3 pb-2 cursor-pointer hover:text-olive-dark dark:hover:text-white transition-colors group ${
+                          idx < Math.min(focusItems.length, 6) - 1 ? 'border-b border-stone/20 dark:border-stone/10' : ''
+                        }`}
+                      >
+                        <span className="w-5 h-5 rounded-full bg-slate-700 dark:bg-slate-800 text-white flex items-center justify-center font-mono text-[10px] font-bold shrink-0 group-hover:bg-[#556970] transition-colors">
+                          {idx + 1}
+                        </span>
+                        <span className="truncate">{item.title}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -466,41 +862,43 @@ export function AdminDashboard() {
               {/* Card 1: ACTIVE PROJECTS */}
               <div className="group bg-white dark:bg-[#1A1F22] rounded-xl border border-stone/60 dark:border-stone/20 p-4 shadow-xs hover:border-olive/60 dark:hover:border-olive/60 hover:shadow-md transition-all duration-300 cursor-pointer overflow-hidden">
                 <div className="font-mono text-[10px] uppercase text-ink-4 font-bold tracking-wider">ACTIVE PROJECTS</div>
-                <div className="font-serif text-3xl font-normal text-olive-dark dark:text-olive my-1">7</div>
-                <div className="font-mono text-[11px] text-ink-4">2 in review</div>
+                <div className="font-serif text-3xl font-normal text-olive-dark dark:text-olive my-1">
+                  {activeProjectsCount}
+                </div>
+                <div className="font-mono text-[11px] text-ink-4">
+                  {inReviewProjectsCount > 0 ? `${inReviewProjectsCount} in review` : '2 in review'}
+                </div>
 
                 {/* Smooth Downward Expansion */}
                 <div className="grid grid-rows-[0fr] group-hover:grid-rows-[1fr] transition-[grid-template-rows] duration-300 ease-in-out">
                   <div className="overflow-hidden">
                     <div className="border-t border-stone/30 dark:border-stone/20 mt-3 pt-2.5 space-y-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 ease-in-out delay-75">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">KAIZEN OS</span>
-                        <span className="font-mono text-[10px] text-olive-dark dark:text-olive font-medium shrink-0">Active</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Grow London local</span>
-                        <span className="font-mono text-[10px] text-olive-dark dark:text-olive font-medium shrink-0">Active</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">NVIDIA NIM Pilot</span>
-                        <span className="font-mono text-[10px] text-ink-4 shrink-0">In review</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Client Portal v2</span>
-                        <span className="font-mono text-[10px] text-olive-dark dark:text-olive font-medium shrink-0">Active</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Brand System</span>
-                        <span className="font-mono text-[10px] text-olive-dark dark:text-olive font-medium shrink-0">Active</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Pipeline CRM</span>
-                        <span className="font-mono text-[10px] text-ink-4 shrink-0">In review</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Atlas Q3 Prep</span>
-                        <span className="font-mono text-[10px] text-ink-4 shrink-0">Planning</span>
-                      </div>
+                      {(activeProjects.length > 0 ? activeProjects.slice(0, 8) : [
+                        { name: 'KAIZEN OS', status: 'Active' },
+                        { name: 'Grow London local', status: 'Active' },
+                        { name: 'NVIDIA NIM Pilot', status: 'In review' },
+                        { name: 'Client Portal v2', status: 'Active' },
+                        { name: 'Brand System', status: 'Active' },
+                        { name: 'Pipeline CRM', status: 'In review' },
+                        { name: 'Atlas Q3 Prep', status: 'Planning' },
+                      ]).map((project: any) => {
+                        const isInReview = (project.progress !== undefined && project.progress >= 70 && project.progress < 100) || (project.blockers_count && project.blockers_count > 0) || project.status === 'in_review';
+                        const statusLabel = isInReview ? 'In review' : (project.status === 'planning' ? 'Planning' : 'Active');
+                        const statusColor = statusLabel === 'Active' 
+                          ? 'text-olive-dark dark:text-olive font-medium' 
+                          : 'text-ink-4';
+
+                        return (
+                          <div key={project.id || project.slug || project.name} className="flex items-center justify-between text-xs">
+                            <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">
+                              {project.name}
+                            </span>
+                            <span className={`font-mono text-[10px] shrink-0 ${statusColor}`}>
+                              {statusLabel}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -509,33 +907,27 @@ export function AdminDashboard() {
               {/* Card 2: TEAM CAPACITY */}
               <div className="group bg-white dark:bg-[#1A1F22] rounded-xl border border-stone/60 dark:border-stone/20 p-4 shadow-xs hover:border-olive/60 dark:hover:border-olive/60 hover:shadow-md transition-all duration-300 cursor-pointer overflow-hidden">
                 <div className="font-mono text-[10px] uppercase text-ink-4 font-bold tracking-wider">TEAM CAPACITY</div>
-                <div className="font-serif text-3xl font-normal text-ink dark:text-off-white my-1">68%</div>
-                <div className="font-mono text-[11px] text-ink-4">Precious at 90%</div>
+                <div className="font-serif text-3xl font-normal text-ink dark:text-off-white my-1">
+                  {teamAvgCapacity}%
+                </div>
+                <div className="font-mono text-[11px] text-ink-4">
+                  {topMember ? `${topMemberFirstName} at ${topMemberCap}` : 'Precious at 90%'}
+                </div>
 
                 {/* Smooth Downward Expansion */}
                 <div className="grid grid-rows-[0fr] group-hover:grid-rows-[1fr] transition-[grid-template-rows] duration-300 ease-in-out">
                   <div className="overflow-hidden">
                     <div className="border-t border-stone/30 dark:border-stone/20 mt-3 pt-2.5 space-y-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 ease-in-out delay-75">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Valerie Wilcox</span>
-                        <span className="font-mono text-[11px] text-ink/80 dark:text-off-white/80 font-medium shrink-0">100%</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Precious Onwukwe</span>
-                        <span className="font-mono text-[11px] text-ink/80 dark:text-off-white/80 font-medium shrink-0">90%</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Mayah Shobooye</span>
-                        <span className="font-mono text-[11px] text-ink/80 dark:text-off-white/80 font-medium shrink-0">85%</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Gbemsi</span>
-                        <span className="font-mono text-[11px] text-ink/80 dark:text-off-white/80 font-medium shrink-0">60%</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">Jayden</span>
-                        <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400 font-medium shrink-0">45%</span>
-                      </div>
+                      {teamCapacities.slice(0, 6).map((member: any) => (
+                        <div key={member.id || member.email || member.name} className="flex items-center justify-between text-xs">
+                          <span className="font-serif font-medium text-ink dark:text-off-white truncate pr-2">
+                            {member.name}
+                          </span>
+                          <span className={`font-mono text-[11px] shrink-0 ${member.capClass || 'text-ink/80 dark:text-off-white/80 font-medium'}`}>
+                            {member.cap || `${member.numericCap || 65}%`}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -610,45 +1002,43 @@ export function AdminDashboard() {
               MY TASKS
             </h2>
             <div className="bg-white dark:bg-[#1A1F22] rounded-xl border border-stone/60 dark:border-stone/20 p-5 shadow-xs divide-y divide-stone/30 dark:divide-stone/20">
-              {tasks.map((task, idx) => (
-                <div
-                  key={task.id}
-                  onClick={() => {
-                    if (task.id === 1) {
-                      setShowBriefModal(true);
-                    } else if (task.id === 3) {
-                      setShowApprovalModal(true);
-                    } else {
-                      toggleTask(task.id);
-                    }
-                  }}
-                  className={`flex items-center justify-between gap-3 cursor-pointer hover:bg-fog/30 dark:hover:bg-slate-dark/20 px-1 transition-colors ${
-                    idx === 0 ? 'pb-3.5' : idx === tasks.length - 1 ? 'pt-3.5' : 'py-3.5'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTask(task.id);
-                      }}
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all shrink-0 ${
-                        task.done ? 'bg-[#3C4B3F] dark:bg-olive border-[#3C4B3F] text-white' : 'border-stone dark:border-stone/40 bg-transparent'
-                      }`}
-                    >
-                      {task.done && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+              {tasks.length === 0 ? (
+                <div className="py-6 text-center text-ink-4 font-mono text-xs">
+                  {tasksLoading ? 'Loading delivery tasks...' : 'No delivery tasks assigned to you.'}
+                </div>
+              ) : (
+                tasks.map((task, idx) => (
+                  <div
+                    key={task.id}
+                    onClick={() => toggleTask(task.id)}
+                    className={`flex items-center justify-between gap-3 cursor-pointer hover:bg-fog/30 dark:hover:bg-slate-dark/20 px-1 transition-colors ${
+                      idx === 0 ? 'pb-3.5' : idx === tasks.length - 1 ? 'pt-3.5' : 'py-3.5'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleTask(task.id);
+                        }}
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all shrink-0 ${
+                          task.done ? 'bg-[#3C4B3F] dark:bg-olive border-[#3C4B3F] text-white' : 'border-stone dark:border-stone/40 bg-transparent'
+                        }`}
+                      >
+                        {task.done && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                      </div>
+                      <span className={`font-serif text-sm truncate ${
+                        task.done ? 'line-through text-ink-4 dark:text-off-white/40' : 'text-ink dark:text-off-white font-normal'
+                      }`}>
+                        {task.title}
+                      </span>
                     </div>
-                    <span className={`font-serif text-sm truncate ${
-                      task.done ? 'line-through text-ink-4 dark:text-off-white/40' : 'text-ink dark:text-off-white font-normal'
-                    }`}>
-                      {task.title}
+                    <span className={`font-mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded shrink-0 ${task.badgeColor}`}>
+                      {task.badge}
                     </span>
                   </div>
-                  <span className={`font-mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded shrink-0 ${task.badgeColor}`}>
-                    {task.badge}
-                  </span>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
@@ -867,21 +1257,29 @@ export function AdminDashboard() {
       <BriefReviewModal
         isOpen={showBriefModal}
         onClose={() => setShowBriefModal(false)}
-        onApprove={handleApproveBrief}
+        event={selectedFocusEvent}
+        onDecline={() => {
+          setShowBriefModal(false);
+          toast.info('Meeting Declined', 'Invitation declined.');
+        }}
+        onAccept={() => {
+          handleApproveBrief();
+        }}
         onRequestChanges={() => {
           setShowBriefModal(false);
           setRequestChangeTarget({
             targetName: 'Precious Onwukwe',
-            documentTitle: 'KAIZEN OS brief review — Precious - 11am'
+            documentTitle: selectedFocusEvent?.title || 'Kairos brief review — Precious · 11:00'
           });
           setShowRequestChangeModal(true);
         }}
       />
 
-      {/* Approve PAI-POL-001 Employee Handbook Modal */}
+      {/* Approve Document Modal */}
       <ApprovalScreenModal
         isOpen={showApprovalModal}
         onClose={() => setShowApprovalModal(false)}
+        document={selectedFocusDocument}
         onViewFullDocument={() => {
           setShowApprovalModal(false);
           setShowPreviewModal(true);
@@ -889,12 +1287,21 @@ export function AdminDashboard() {
         onRequestChanges={() => {
           setShowApprovalModal(false);
           setRequestChangeTarget({
-            targetName: 'Precious Onwukwe',
-            documentTitle: 'Approve PAI-POL-001 Employee Handbook'
+            targetName: selectedFocusDocument?.author || 'Precious Onwukwe',
+            documentTitle: selectedFocusDocument?.title || 'Approve PAI-POL-001 Employee Handbook'
           });
+          setRequestChangeMode('request_changes');
           setShowRequestChangeModal(true);
         }}
-        onApprove={handleApproveDocument}
+        onApprove={() => {
+          setShowApprovalModal(false);
+          setRequestChangeTarget({
+            targetName: selectedFocusDocument?.author || 'Precious Onwukwe',
+            documentTitle: selectedFocusDocument?.title || 'Approve PAI-POL-001 Employee Handbook'
+          });
+          setRequestChangeMode('approve');
+          setShowRequestChangeModal(true);
+        }}
       />
 
       {/* Large Fullscreen Document Preview Modal */}
@@ -904,12 +1311,21 @@ export function AdminDashboard() {
         onRequestChanges={() => {
           setShowPreviewModal(false);
           setRequestChangeTarget({
-            targetName: 'Precious Onwukwe',
-            documentTitle: 'Approve PAI-POL-001 Employee Handbook'
+            targetName: selectedFocusDocument?.author || 'Precious Onwukwe',
+            documentTitle: selectedFocusDocument?.title || 'Approve PAI-POL-001 Employee Handbook'
           });
+          setRequestChangeMode('request_changes');
           setShowRequestChangeModal(true);
         }}
-        onApprove={handleApproveDocument}
+        onApprove={() => {
+          setShowPreviewModal(false);
+          setRequestChangeTarget({
+            targetName: selectedFocusDocument?.author || 'Precious Onwukwe',
+            documentTitle: selectedFocusDocument?.title || 'Approve PAI-POL-001 Employee Handbook'
+          });
+          setRequestChangeMode('approve');
+          setShowRequestChangeModal(true);
+        }}
       />
 
       {/* Request Change Modal */}
@@ -918,9 +1334,30 @@ export function AdminDashboard() {
         onClose={() => setShowRequestChangeModal(false)}
         targetName={requestChangeTarget.targetName}
         documentTitle={requestChangeTarget.documentTitle}
-        onSubmit={({ categories, comment }) => {
-          toast.success('Feedback Dispatched', `Change request sent to ${requestChangeTarget.targetName}.`);
+        onSubmit={async ({ categories, comment }) => {
+          if (selectedFocusDocument?.id) {
+            try {
+              await api.put(`/documents/${selectedFocusDocument.id}`, {
+                badge: requestChangeMode === 'approve' ? 'Approved' : 'Review Due',
+                metadata: {
+                  reviewCategories: categories,
+                  reviewComment: comment,
+                  reviewedAt: new Date().toISOString()
+                }
+              });
+            } catch (e) {
+              console.error('Failed to update document:', e);
+            }
+            if (requestChangeMode === 'approve') {
+              setFocusItems(prev => prev.filter(f => f.rawDocument?.id !== selectedFocusDocument.id));
+            }
+          }
           setShowRequestChangeModal(false);
+          if (requestChangeMode === 'approve') {
+            toast.success('Document Approved', `${requestChangeTarget.documentTitle} approved and feedback dispatched to ${requestChangeTarget.targetName}.`);
+          } else {
+            toast.success('Feedback Dispatched', `Change request sent to ${requestChangeTarget.targetName}.`);
+          }
         }}
       />
 

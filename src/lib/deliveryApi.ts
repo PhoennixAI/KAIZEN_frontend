@@ -83,12 +83,25 @@ export async function toggleProjectStar(id: string, isStarred: boolean): Promise
 }
 
 /**
+ * Toggle project archive state
+ */
+export async function toggleProjectArchive(id: string, isArchived: boolean): Promise<DeliveryProject> {
+  const res = await api.patch(`/delivery/projects/${id}/archive`, { isArchived });
+  return res.data.data;
+}
+
+/**
  * Create a new project
  */
 export async function createDeliveryProject(data: {
   name: string;
+  code?: string;
   portfolioId?: string;
+  description?: string;
+  owner?: string;
+  dates?: string;
   iconColor?: string;
+  accentColor?: string;
 }): Promise<DeliveryProject> {
   const res = await api.post('/delivery/projects', data);
   return res.data.data;

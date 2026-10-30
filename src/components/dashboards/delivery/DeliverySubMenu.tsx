@@ -36,6 +36,7 @@ import {
   createDeliveryProject
 } from '@/lib/deliveryApi';
 import { toast } from '@/lib/toast';
+import { CreateProjectModal } from './CreateProjectModal';
 
 interface DeliverySubMenuProps {
   isCollapsed: boolean;
@@ -343,14 +344,24 @@ export function DeliverySubMenu({
         {/* PROJECTS SECTION */}
         <div>
           <div className="flex items-center justify-between px-2 py-1 text-ink-4">
-            <button
-              type="button"
-              onClick={() => setIsProjectsExpanded(!isProjectsExpanded)}
-              className="flex items-center gap-1 font-mono text-[10px] uppercase font-semibold tracking-wider hover:text-ink dark:hover:text-off-white transition-colors cursor-pointer"
-            >
-              <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isProjectsExpanded ? '' : '-rotate-90'}`} />
-              <span>Projects ({projects.length})</span>
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setIsProjectsExpanded(!isProjectsExpanded)}
+                className="p-0.5 hover:text-ink transition-colors cursor-pointer"
+                title={isProjectsExpanded ? "Collapse projects list" : "Expand projects list"}
+              >
+                <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isProjectsExpanded ? '' : '-rotate-90'}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectView('projects')}
+                className="font-mono text-[10px] uppercase font-semibold tracking-wider hover:text-ink dark:hover:text-off-white transition-colors cursor-pointer"
+                title="View All Projects"
+              >
+                Projects ({projects.length})
+              </button>
+            </div>
 
             <div className="flex items-center gap-1">
               {/* Sort Mode Cycle Button */}
@@ -505,11 +516,23 @@ export function DeliverySubMenu({
               {/* View all records */}
               <button
                 type="button"
-                onClick={() => onSelectView('portfolios')}
-                className="w-full flex items-center gap-2 px-2.5 py-2 font-mono text-[11px] text-ink-4 hover:text-ink dark:hover:text-off-white transition-colors cursor-pointer"
+                onClick={() => onSelectView('projects')}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg font-mono text-[11px] text-ink dark:text-off-white hover:bg-stone/20 dark:hover:bg-white/10 transition-colors cursor-pointer group"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-olive" />
-                <span>View all project portfolios →</span>
+                <div className="flex items-center gap-2">
+                  <FolderOpen className="w-3.5 h-3.5 text-olive" />
+                  <span className="font-semibold">View all projects ({projects.length})</span>
+                </div>
+                <span className="text-ink-4 group-hover:translate-x-0.5 transition-transform">→</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectView('portfolios')}
+                className="w-full flex items-center gap-2 px-2.5 py-1 font-mono text-[10px] text-ink-4 hover:text-ink dark:hover:text-off-white transition-colors cursor-pointer"
+              >
+                <Briefcase className="w-3 h-3 text-ink-4" />
+                <span>Executive Portfolios →</span>
               </button>
             </div>
           )}
@@ -529,6 +552,7 @@ export function DeliverySubMenu({
           {isViewsExpanded && (
             <div className="space-y-0.5 mt-1">
               {[
+                { id: 'projects' as DeliveryTab, label: 'Projects', icon: FolderOpen },
                 { id: 'board' as DeliveryTab, label: 'Kaban', icon: Kanban },
                 { id: 'list' as DeliveryTab, label: 'List', icon: ListTodo },
                 { id: 'dashboard' as DeliveryTab, label: 'Dashboard', icon: LayoutDashboard },
@@ -584,90 +608,15 @@ export function DeliverySubMenu({
         </span>
       </div>
 
-      {/* Quick Add Project Modal */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#FAF9F5] dark:bg-[#1A1F22] border border-stone/30 dark:border-stone/20 rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-stone/20 dark:border-stone/10 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#3E4F55] text-white flex items-center justify-center">
-                  <FolderPlus className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-serif font-bold text-base text-ink dark:text-off-white">
-                    Initialize New Project
-                  </h3>
-                  <p className="font-mono text-xs text-ink-4">
-                    Creates project space &amp; sprint backlog in database
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="p-1 rounded-lg text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateProject} className="space-y-4">
-              <div>
-                <label className="block font-mono text-xs font-semibold text-ink-2 dark:text-slate-light mb-1.5">
-                  Project Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Apex Mobile Client"
-                  value={newProjectName}
-                  onChange={(e) => setNewProjectName(e.target.value)}
-                  className="w-full bg-white dark:bg-[#22272A] border border-stone/30 dark:border-stone/20 rounded-xl px-3.5 py-2 text-sm text-ink dark:text-off-white focus:outline-none focus:border-[#4A5D64]"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-xs font-semibold text-ink-2 dark:text-slate-light mb-1.5">
-                  Target Portfolio
-                </label>
-                <select
-                  value={newProjectPortfolio}
-                  onChange={(e) => setNewProjectPortfolio(e.target.value)}
-                  className="w-full bg-white dark:bg-[#22272A] border border-stone/30 dark:border-stone/20 rounded-xl px-3.5 py-2 text-sm text-ink dark:text-off-white focus:outline-none focus:border-[#4A5D64]"
-                >
-                  <option value="enterprise-os">Enterprise OS &amp; Internal Systems</option>
-                  <option value="client-ecosystems">Client Ecosystems &amp; Products</option>
-                  <option value="investor-governance">Investor &amp; Leadership Governance</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone/20 dark:border-stone/10">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-stone/30 dark:border-stone/20 text-xs font-mono text-ink-3 dark:text-slate-light hover:bg-stone/10 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting || !newProjectName.trim()}
-                  className="px-4 py-2 rounded-xl bg-[#37454A] hover:bg-[#2D393E] text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Creating...</span>
-                    </>
-                  ) : (
-                    <span>Create Project</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Create Project Modal */}
+      <CreateProjectModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        onProjectCreated={(newProj) => {
+          loadProjects();
+          onSelectProject(newProj.id, newProj);
+        }}
+      />
     </aside>
   );
 }

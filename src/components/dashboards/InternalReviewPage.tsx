@@ -14,6 +14,13 @@ import {
 import api from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { GoogleDrivePickerModal } from './GoogleDrivePickerModal';
+import {
+  ACCEPTED_DOCUMENT_EXTENSIONS,
+  detectDocumentFormat,
+  getFormatBadgeMeta,
+  normalizeDocumentFetchUrl,
+  UniversalDocumentViewer,
+} from './document-viewer';
 
 /* ──────────────────────────────────────────────────
    Types
@@ -61,6 +68,7 @@ interface BackendDoc {
   title: string;
   file_url?: string;
   mime_type?: string;
+  metadata?: Record<string, unknown> | string | null;
   author?: string;
   file_size?: number;
   source: string;
@@ -170,24 +178,6 @@ function GoogleDriveLogo({ size = 18 }: { size?: number }) {
       <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 27h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
     </svg>
   );
-}
-
-async function countPdfPagesFromBlob(blob: Blob | File): Promise<number> {
-  try {
-    const buffer = await blob.arrayBuffer();
-    const text = new TextDecoder('latin1').decode(buffer);
-    const pageMatches = text.match(/\/Type\s*\/Page[^s]/g);
-    if (pageMatches && pageMatches.length > 0) {
-      return pageMatches.length;
-    }
-    const countMatch = text.match(/\/Count\s+(\d+)/);
-    if (countMatch && parseInt(countMatch[1], 10) > 0) {
-      return parseInt(countMatch[1], 10);
-    }
-  } catch (e) {
-    console.warn('Could not extract PDF page count:', e);
-  }
-  return 1;
 }
 
 /* ──────────────────────────────────────────────────
@@ -375,6 +365,7 @@ export function InternalReviewPage({
   const [docId, setDocId] = useState<string | null>(existingDocId || null);
   const [doc, setDoc] = useState<BackendDoc | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [activeLocalFile, setActiveLocalFile] = useState<File | null>(file || null);
   const [fileObjectUrl, setFileObjectUrl] = useState<string | null>(null);
   const [workspaceDocs, setWorkspaceDocs] = useState<BackendDoc[]>([]);
 
@@ -630,18 +621,23 @@ export function InternalReviewPage({
     if (!isOpen) return;
 
     let localUrl: string | null = null;
+    setCurrentPage(1);
+    setDetectedPages(null);
+
     if (file) {
-      countPdfPagesFromBlob(file).then(cnt => {
-        if (cnt > 0) setDetectedPages(cnt);
-      });
+      setActiveLocalFile(file);
+      setDoc(null);
+      setDocId(null);
       localUrl = URL.createObjectURL(file);
       setFileObjectUrl(localUrl);
       uploadFileToBackend(file);
     } else if (existingDocId) {
+      setActiveLocalFile(null);
       setFileObjectUrl(null);
       setDocId(existingDocId);
       loadDoc(existingDocId);
     } else {
+      setActiveLocalFile(null);
       setFileObjectUrl(null);
       setDoc(null);
       setDocId(null);
@@ -960,13 +956,37 @@ export function InternalReviewPage({
   const handleLeftFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    const cnt = await countPdfPagesFromBlob(f);
-    if (cnt > 0) setDetectedPages(cnt);
+    setCurrentPage(1);
+    setDetectedPages(null);
+    setActiveLocalFile(f);
+    setDoc(null);
+    setDocId(null);
     const url = URL.createObjectURL(f);
     setFileObjectUrl(url);
-    uploadFileToBackend(f, cnt);
+    uploadFileToBackend(f);
     e.target.value = '';
   };
+
+  const handleSelectWorkspaceDoc = (targetDocId: string, preloadedDoc?: BackendDoc) => {
+    setCurrentPage(1);
+    setDetectedPages(null);
+    setActiveLocalFile(null);
+    setFileObjectUrl(null);
+    setDocId(targetDocId);
+    if (preloadedDoc) {
+      setDoc(preloadedDoc);
+    }
+    loadDoc(targetDocId);
+  };
+
+  const handlePageCountDetected = useCallback((cnt: number) => {
+    if (cnt > 0) {
+      setDetectedPages(cnt);
+      if (docId && doc && doc.pages !== cnt) {
+        api.put(`/documents/${docId}`, { pages: cnt }).catch(() => {});
+      }
+    }
+  }, [docId, doc]);
 
   /* ──────────────────────────────────────────────────
      E-Signature canvas click
@@ -985,61 +1005,35 @@ export function InternalReviewPage({
   /* ──────────────────────────────────────────────────
      Derived values
   ────────────────────────────────────────────────── */
-  const displayTitle = doc?.title || documentTitle || (file ? file.name.replace(/\.[^.]+$/, '') : 'Document');
-  const displayFileName = doc?.title || file?.name || 'PAI-POL-001_Employee_Handbook_v2.3.pdf';
-  const displaySize = fmtSize(doc?.file_size || file?.size);
-  const totalPages = Math.max(1, detectedPages || doc?.pages || (file ? 1 : 4));
+  const displayTitle = doc?.title || documentTitle || (activeLocalFile ? activeLocalFile.name.replace(/\.[^.]+$/, '') : 'Document');
+  const displayFileName = activeLocalFile?.name || doc?.title || 'PAI-POL-001_Employee_Handbook_v2.3.pdf';
+  const displaySize = fmtSize(activeLocalFile?.size || doc?.file_size);
+  const totalPages = Math.max(1, detectedPages || doc?.pages || (activeLocalFile ? 1 : 4));
   const currentHandbookPage = DEFAULT_HANDBOOK_PAGES[(currentPage - 1) % DEFAULT_HANDBOOK_PAGES.length] || DEFAULT_HANDBOOK_PAGES[0];
 
-  const resolveFileUrl = (url?: string | null): string | null => {
-    if (!url) return null;
-    if (url.startsWith('blob:') || url.startsWith('data:')) return url;
-    if (url.includes('localhost:3000/uploads')) {
-      return url.replace('localhost:3000', 'localhost:3002');
-    }
-    if (url.startsWith('/uploads')) {
-      return `http://localhost:3002${url}`;
-    }
-    if (url.includes('drive.google.com/file/d/')) {
-      const m = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-      if (m && m[1]) return `https://drive.google.com/file/d/${m[1]}/preview`;
-    }
-    return url;
-  };
-
   const rawPreviewUrl = fileObjectUrl || doc?.file_url || null;
-  const previewUrl = resolveFileUrl(rawPreviewUrl);
+  const previewUrl = normalizeDocumentFetchUrl(rawPreviewUrl);
 
-  const checkIsPdf = () => {
-    if (file?.type === 'application/pdf' || file?.type === 'application/x-pdf') return true;
-    if (file?.name && /\.pdf$/i.test(file.name)) return true;
-    if (doc?.mime_type === 'application/pdf') return true;
-    if (doc?.file_url && /\.pdf(\?.*)?$/i.test(doc.file_url)) return true;
-    if (doc?.title && /\.pdf$/i.test(doc.title)) return true;
-    if (documentTitle && /\.pdf$/i.test(documentTitle)) return true;
-    return false;
-  };
+  const fromDrive = !activeLocalFile && (
+    (isGoogleDrive && !doc) ||
+    doc?.source === 'google_drive' ||
+    Boolean(previewUrl?.includes('drive.google.com'))
+  );
 
-  const isPdf = checkIsPdf();
-  const fromDrive = isGoogleDrive || doc?.source === 'google_drive' || Boolean(previewUrl?.includes('drive.google.com'));
-  const isDriveDoc = fromDrive;
-  const isDocx = !isPdf && !isDriveDoc && Boolean(previewUrl);
+  const activeFormat = detectDocumentFormat({
+    file: activeLocalFile,
+    fileName: displayFileName,
+    fileUrl: doc?.file_url || rawPreviewUrl,
+    mimeType: doc?.mime_type,
+    source: doc?.source,
+    isGoogleDrive: fromDrive,
+    metadata: doc?.metadata,
+  });
 
-  useEffect(() => {
-    if (!isOpen || !previewUrl || !isPdf || detectedPages !== null) return;
-    fetch(previewUrl)
-      .then(res => res.blob())
-      .then(blob => countPdfPagesFromBlob(blob))
-      .then(cnt => {
-        if (cnt && cnt > 0) {
-          setDetectedPages(cnt);
-          if (docId) {
-            api.put(`/documents/${docId}`, { pages: cnt }).catch(() => {});
-          }
-        }
-      })
-      .catch(() => {});
-  }, [isOpen, previewUrl, isPdf, detectedPages, docId]);
+  const activeBadgeMeta = getFormatBadgeMeta(
+    !activeLocalFile && !doc?.file_url && !fromDrive ? 'pdf' : activeFormat
+  );
+  const pageUnitLabel = activeBadgeMeta.unitLabel;
 
   useEffect(() => {
     if ((detectedPages !== null || doc?.pages) && currentPage > totalPages) {
@@ -1089,7 +1083,7 @@ export function InternalReviewPage({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.doc,.docx,.txt"
+        accept={ACCEPTED_DOCUMENT_EXTENSIONS}
         className="hidden"
         onChange={handleLeftFilePick}
         aria-label="Upload document file"
@@ -1212,8 +1206,8 @@ export function InternalReviewPage({
 
               {/* Active document card */}
               <div className="rounded-xl bg-[#E8ECEE] dark:bg-stone-800/80 border border-stone-300/60 dark:border-stone-700 p-3 flex items-start gap-2.5 mb-4 shadow-xs">
-                <div className="w-6 h-7 bg-emerald-600 rounded flex items-center justify-center shrink-0 text-white font-mono text-[8px] font-bold mt-0.5">
-                  {isPdf ? 'PDF' : 'DOC'}
+                <div className={`min-w-7 px-1 h-7 rounded flex items-center justify-center shrink-0 font-mono text-[8px] font-bold mt-0.5 ${activeBadgeMeta.solidBadgeClass}`}>
+                  {activeBadgeMeta.label}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="font-mono text-xs font-bold text-[#1F2426] dark:text-white truncate">
@@ -1230,19 +1224,25 @@ export function InternalReviewPage({
                 <div className="font-mono text-[10px] uppercase tracking-widest text-stone-400 font-semibold mb-2">
                   WORKSPACE DOCUMENTS
                 </div>
-                {workspaceDocs.filter(d => d.id !== docId).slice(0, 5).map(d => (
+                {workspaceDocs.filter(d => d.id !== docId).slice(0, 5).map(d => {
+                  const itemFmt = getFormatBadgeMeta(
+                    detectDocumentFormat({
+                      fileName: d.title,
+                      fileUrl: d.file_url,
+                      mimeType: d.mime_type,
+                      source: d.source,
+                      metadata: d.metadata,
+                    })
+                  );
+                  return (
                   <button
                     key={d.id}
                     type="button"
-                    onClick={() => {
-                      setFileObjectUrl(null);
-                      setDocId(d.id);
-                      loadDoc(d.id);
-                    }}
+                    onClick={() => handleSelectWorkspaceDoc(d.id, d)}
                     className="w-full text-left p-2.5 rounded-xl border border-stone-200/70 dark:border-stone-800 hover:bg-stone-50 dark:hover:bg-stone-900 transition-colors flex items-start gap-2.5 group"
                   >
-                    <div className="w-5 h-6 bg-stone-200 dark:bg-stone-700 rounded flex items-center justify-center shrink-0 text-stone-600 dark:text-stone-300 font-mono text-[7px] font-bold group-hover:bg-[#46565C] group-hover:text-white transition-colors">
-                      {d.mime_type === 'application/pdf' || d.title.endsWith('.pdf') ? 'PDF' : 'DOC'}
+                    <div className="min-w-6 px-1 h-6 bg-stone-200 dark:bg-stone-700 rounded flex items-center justify-center shrink-0 text-stone-600 dark:text-stone-300 font-mono text-[7px] font-bold group-hover:bg-[#46565C] group-hover:text-white transition-colors">
+                      {itemFmt.label}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="font-mono text-[11px] font-semibold text-[#1F2426] dark:text-white truncate">
@@ -1253,7 +1253,8 @@ export function InternalReviewPage({
                       </div>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1328,17 +1329,17 @@ export function InternalReviewPage({
               {/* Document top toolbar */}
               <div className="px-4 py-2 bg-stone-50/90 dark:bg-stone-800/90 border-b border-stone-200/60 dark:border-stone-700/60 flex items-center justify-between shrink-0 gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#46565C] text-white shrink-0">
-                    {isPdf ? 'PDF' : 'DOC'}
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${activeBadgeMeta.solidBadgeClass}`}>
+                    {activeBadgeMeta.label}
                   </span>
                   <div className="flex items-center gap-1.5 font-mono text-xs text-stone-500 shrink-0">
-                    <span>Page {currentPage} of {totalPages}</span>
+                    <span>{pageUnitLabel} {currentPage} of {totalPages}</span>
                     <button
                       type="button"
                       disabled={currentPage <= 1}
                       onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                       className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-30"
-                      title="Previous page"
+                      title={`Previous ${pageUnitLabel.toLowerCase()}`}
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                     </button>
@@ -1347,7 +1348,7 @@ export function InternalReviewPage({
                       disabled={currentPage >= totalPages}
                       onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                       className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-30"
-                      title="Next page"
+                      title={`Next ${pageUnitLabel.toLowerCase()}`}
                     >
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
@@ -1458,90 +1459,61 @@ export function InternalReviewPage({
                 ref={docViewerRef}
                 className="flex-1 w-full h-full min-h-0 relative overflow-hidden bg-stone-100 dark:bg-stone-900 flex flex-col select-none"
               >
-                {previewUrl && isPdf ? (
-                  <div className="w-full h-full flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 bg-stone-100 dark:bg-stone-900 overflow-hidden">
-                    <div className={`w-full h-full flex-1 min-h-0 flex flex-col items-center justify-center ${
-                      isFullscreen ? 'max-w-[calc((100vh-60px)*0.77)]' : 'max-w-4xl'
-                    } mx-auto bg-white dark:bg-stone-800 shadow-xl rounded-xl overflow-hidden relative`}>
-                      <iframe
-                        key={`${previewUrl}#page=${currentPage}`}
-                        src={`${previewUrl}#page=${currentPage}&toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
-                        title={displayTitle}
-                        className="w-full h-full flex-1 min-h-0 border-none block"
-                        style={{ width: '100%', height: '100%' }}
-                      />
-                    </div>
-                  </div>
-                ) : previewUrl && isDriveDoc ? (
-                  <div className="w-full h-full flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 bg-stone-100 dark:bg-stone-900 overflow-hidden">
-                    <div className={`w-full h-full flex-1 min-h-0 flex flex-col items-center justify-center ${
-                      isFullscreen ? 'max-w-[calc((100vh-60px)*0.77)]' : 'max-w-4xl'
-                    } mx-auto bg-white dark:bg-stone-800 shadow-xl rounded-xl overflow-hidden relative`}>
-                      <iframe
-                        src={previewUrl}
-                        title={displayTitle}
-                        className="w-full h-full flex-1 min-h-0 border-none block"
-                        style={{ width: '100%', height: '100%' }}
-                        allow="autoplay"
-                      />
-                    </div>
-                  </div>
-                ) : previewUrl && isDocx ? (
-                  <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-                    <FileText className="w-12 h-12 text-[#46565C]" />
-                    <div className="font-serif text-base font-bold text-[#1F2426] dark:text-white">{displayFileName}</div>
-                    <p className="font-mono text-xs text-stone-400 max-w-sm">Word document downloaded and ready for review.</p>
-                    <a
-                      href={previewUrl}
-                      download={displayFileName}
-                      className="px-4 py-2 rounded-xl bg-[#46565C] text-white font-mono text-xs font-semibold"
-                    >
-                      Download to open in Office / Docs
-                    </a>
-                  </div>
-                ) : (
-                  /* Standard Handbook Document Page View (pixel-perfect matching internal review.png) */
-                  <div className="w-full h-full flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-y-auto bg-stone-100 dark:bg-stone-900">
-                    <div
-                      className={`w-full max-w-2xl h-full max-h-full aspect-[1/1.33] bg-white dark:bg-[#1A1F22] rounded-2xl sm:rounded-3xl shadow-xl border border-stone-200/80 dark:border-stone-800 flex flex-col justify-between overflow-y-auto select-text transition-all duration-200 ${
-                        isFullscreen ? 'p-6 sm:p-10' : 'p-6 sm:p-8'
-                      }`}
-                      style={{ maxHeight: '100%' }}
-                    >
-                      <div className="space-y-4">
-                        <div className="border-b border-stone-200/70 dark:border-stone-700/70 pb-3">
-                          <div className="font-mono text-[10px] uppercase tracking-widest text-[#8C9B35] font-bold mb-1">
-                            PAI-POL-001 · OFFICIAL POLICY
-                          </div>
-                          <h1 className="font-serif text-xl sm:text-2xl font-bold text-[#1F2426] dark:text-white tracking-tight">
-                            {currentHandbookPage.title}
-                          </h1>
-                          <p className="font-mono text-[11px] text-stone-500 dark:text-stone-400 mt-1">
-                            {currentHandbookPage.subtitle}
-                          </p>
-                        </div>
-
+                <UniversalDocumentViewer
+                  file={activeLocalFile}
+                  fileUrl={doc?.file_url || rawPreviewUrl}
+                  fileName={displayFileName}
+                  mimeType={doc?.mime_type}
+                  source={doc?.source}
+                  isGoogleDrive={fromDrive}
+                  metadata={doc?.metadata}
+                  currentPage={currentPage}
+                  onPageChange={setCurrentPage}
+                  onPageCountChange={handlePageCountDetected}
+                  fallbackContent={
+                    /* Standard Handbook Document Page View (pixel-perfect matching internal review.png) */
+                    <div className="w-full h-full flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-y-auto bg-stone-100 dark:bg-stone-900">
+                      <div
+                        className={`w-full max-w-2xl h-full max-h-full aspect-[1/1.33] bg-white dark:bg-[#1A1F22] rounded-2xl sm:rounded-3xl shadow-xl border border-stone-200/80 dark:border-stone-800 flex flex-col justify-between overflow-y-auto select-text transition-all duration-200 ${
+                          isFullscreen ? 'p-6 sm:p-10' : 'p-6 sm:p-8'
+                        }`}
+                        style={{ maxHeight: '100%' }}
+                      >
                         <div className="space-y-4">
-                          {currentHandbookPage.sections.map((sec, sIdx) => (
-                            <div key={sIdx} className="space-y-1">
-                              <h2 className="font-serif text-sm sm:text-base font-bold text-[#1F2426] dark:text-white">
-                                {sec.title}
-                              </h2>
-                              <p className="font-serif text-xs sm:text-[13.5px] text-stone-700 dark:text-stone-300 leading-relaxed">
-                                {sec.body}
-                              </p>
+                          <div className="border-b border-stone-200/70 dark:border-stone-700/70 pb-3">
+                            <div className="font-mono text-[10px] uppercase tracking-widest text-[#8C9B35] font-bold mb-1">
+                              PAI-POL-001 · OFFICIAL POLICY
                             </div>
-                          ))}
+                            <h1 className="font-serif text-xl sm:text-2xl font-bold text-[#1F2426] dark:text-white tracking-tight">
+                              {currentHandbookPage.title}
+                            </h1>
+                            <p className="font-mono text-[11px] text-stone-500 dark:text-stone-400 mt-1">
+                              {currentHandbookPage.subtitle}
+                            </p>
+                          </div>
+
+                          <div className="space-y-4">
+                            {currentHandbookPage.sections.map((sec, sIdx) => (
+                              <div key={sIdx} className="space-y-1">
+                                <h2 className="font-serif text-sm sm:text-base font-bold text-[#1F2426] dark:text-white">
+                                  {sec.title}
+                                </h2>
+                                <p className="font-serif text-xs sm:text-[13.5px] text-stone-700 dark:text-stone-300 leading-relaxed">
+                                  {sec.body}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="pt-3 mt-4 border-t border-stone-200/70 dark:border-stone-700/70 flex items-center justify-between text-stone-400 font-mono text-[10.5px]">
+                          <span>PhoennixAI / Kaizen OS · Internal Use Only</span>
+                          <span>Page {currentPage} of {totalPages}</span>
                         </div>
                       </div>
-
-                      <div className="pt-3 mt-4 border-t border-stone-200/70 dark:border-stone-700/70 flex items-center justify-between text-stone-400 font-mono text-[10.5px]">
-                        <span>PhoennixAI / Kaizen OS · Internal Use Only</span>
-                        <span>Page {currentPage} of {totalPages}</span>
-                      </div>
                     </div>
-                  </div>
-                )}
+                  }
+                />
 
                 {/* ── OVERLAY LAYER FOR PINNED COMMENTS & REAL-TIME CURSORS ── */}
                 <div
@@ -2005,7 +1977,7 @@ export function InternalReviewPage({
                         Upload from device
                       </div>
                       <div className="font-mono text-[9px] text-stone-400">
-                        Local PDF or document
+                        PDF, DOCX, TXT, PPTX, XLS/XLSX
                       </div>
                     </div>
                   </button>
@@ -2044,27 +2016,28 @@ export function InternalReviewPage({
               {workspaceDocs.length > 0 ? (
                 workspaceDocs.map((d) => {
                   const isSelected = d.id === docId;
-                  const isPdfDoc = d.mime_type === 'application/pdf' || d.title.toLowerCase().endsWith('.pdf');
+                  const itemFmt = getFormatBadgeMeta(
+                    detectDocumentFormat({
+                      fileName: d.title,
+                      fileUrl: d.file_url,
+                      mimeType: d.mime_type,
+                      source: d.source,
+                      metadata: d.metadata,
+                    })
+                  );
                   return (
                     <button
                       key={d.id}
                       type="button"
-                      onClick={() => {
-                        setFileObjectUrl(null);
-                        setDocId(d.id);
-                        setDoc(d);
-                        loadDoc(d.id);
-                      }}
+                      onClick={() => handleSelectWorkspaceDoc(d.id, d)}
                       className={`w-full text-left rounded-xl p-3 flex items-start gap-2.5 transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-[#E8ECEE] dark:bg-stone-800/90 border-2 border-stone-400/80 dark:border-stone-600 shadow-xs'
                           : 'border border-stone-200/80 dark:border-stone-800 hover:bg-stone-50 dark:hover:bg-stone-900/60'
                       }`}
                     >
-                      <div className={`w-6 h-7 rounded flex items-center justify-center shrink-0 text-white font-mono text-[8px] font-bold mt-0.5 ${
-                        d.source === 'google_drive' ? 'bg-[#00832d]' : isPdfDoc ? 'bg-emerald-600' : 'bg-[#46565C]'
-                      }`}>
-                        {d.source === 'google_drive' ? 'GD' : isPdfDoc ? 'PDF' : 'DOC'}
+                      <div className={`min-w-7 px-1 h-7 rounded flex items-center justify-center shrink-0 font-mono text-[8px] font-bold mt-0.5 ${itemFmt.solidBadgeClass}`}>
+                        {itemFmt.label}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className={`font-mono text-xs truncate ${isSelected ? 'font-bold text-[#1F2426] dark:text-white' : 'font-semibold text-stone-700 dark:text-stone-300'}`}>
@@ -2081,8 +2054,8 @@ export function InternalReviewPage({
               ) : (
                 /* Fallback if no workspace docs loaded yet, show active doc */
                 <div className="rounded-xl bg-[#E8ECEE] dark:bg-stone-800/80 border border-stone-300/60 dark:border-stone-700 p-3 flex items-start gap-2.5 shadow-xs">
-                  <div className="w-6 h-7 bg-emerald-600 rounded flex items-center justify-center shrink-0 text-white font-mono text-[8px] font-bold mt-0.5">
-                    {isPdf ? 'PDF' : 'DOC'}
+                  <div className={`min-w-7 px-1 h-7 rounded flex items-center justify-center shrink-0 font-mono text-[8px] font-bold mt-0.5 ${activeBadgeMeta.solidBadgeClass}`}>
+                    {activeBadgeMeta.label}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="font-mono text-xs font-bold text-[#1F2426] dark:text-white truncate">
@@ -2102,20 +2075,20 @@ export function InternalReviewPage({
             {/* Document Toolbar with Page Controls & Title */}
             <div className="flex items-center justify-between gap-4 mb-2 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#46565C] text-white shrink-0">
-                  {isPdf ? 'PDF' : 'DOC'}
+                <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${activeBadgeMeta.solidBadgeClass}`}>
+                  {activeBadgeMeta.label}
                 </span>
                 <span className="font-serif text-base font-bold text-[#1F2426] dark:text-white truncate">
                   {displayTitle}
                 </span>
                 <div className="flex items-center gap-1.5 font-mono text-xs text-stone-500 shrink-0">
-                  <span>Page {currentPage} of {totalPages}</span>
+                  <span>{pageUnitLabel} {currentPage} of {totalPages}</span>
                   <button
                     type="button"
                     disabled={currentPage <= 1}
                     onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                     className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-30 cursor-pointer"
-                    title="Previous page"
+                    title={`Previous ${pageUnitLabel.toLowerCase()}`}
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
@@ -2124,7 +2097,7 @@ export function InternalReviewPage({
                     disabled={currentPage >= totalPages}
                     onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                     className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-30 cursor-pointer"
-                    title="Next page"
+                    title={`Next ${pageUnitLabel.toLowerCase()}`}
                   >
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
@@ -2150,69 +2123,58 @@ export function InternalReviewPage({
               }`}
             >
               {/* Document Display Area */}
-              <div className="w-full h-full flex-1 min-h-0 relative flex items-center justify-center p-2 sm:p-4 overflow-hidden select-none">
-                {previewUrl && isPdf ? (
-                  <div className="w-full h-full flex-1 min-h-0 flex flex-col items-center justify-center max-w-4xl mx-auto bg-white dark:bg-stone-800 shadow-xl rounded-xl overflow-hidden relative">
-                    <iframe
-                      key={`${previewUrl}#page=${currentPage}`}
-                      src={`${previewUrl}#page=${currentPage}&toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
-                      title={displayTitle}
-                      className="w-full h-full flex-1 min-h-0 border-none block pointer-events-none"
-                      style={{ width: '100%', height: '100%' }}
-                    />
-                  </div>
-                ) : previewUrl && isDriveDoc ? (
-                  <div className="w-full h-full flex-1 min-h-0 flex flex-col items-center justify-center max-w-4xl mx-auto bg-white dark:bg-stone-800 shadow-xl rounded-xl overflow-hidden relative">
-                    <iframe
-                      src={previewUrl}
-                      title={displayTitle}
-                      className="w-full h-full flex-1 min-h-0 border-none block pointer-events-none"
-                      style={{ width: '100%', height: '100%' }}
-                      allow="autoplay"
-                    />
-                  </div>
-                ) : previewUrl && isDocx ? (
-                  <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-                    <FileText className="w-12 h-12 text-[#46565C]" />
-                    <div className="font-serif text-base font-bold text-[#1F2426] dark:text-white">{displayFileName}</div>
-                    <p className="font-mono text-xs text-stone-400 max-w-sm">Word document ready for field placement.</p>
-                  </div>
-                ) : (
-                  /* Standard Document Page View matching internal review */
-                  <div className="w-full max-w-2xl h-full max-h-full aspect-[1/1.33] bg-white dark:bg-[#1A1F22] rounded-2xl sm:rounded-3xl shadow-xl border border-stone-200/80 dark:border-stone-800 flex flex-col justify-between p-6 sm:p-8 overflow-y-auto select-none">
-                    <div className="space-y-4">
-                      <div className="border-b border-stone-200/70 dark:border-stone-700/70 pb-3">
-                        <div className="font-mono text-[10px] uppercase tracking-widest text-[#8C9B35] font-bold mb-1">
-                          OFFICIAL DOCUMENT &middot; READY FOR SIGNATURE
-                        </div>
-                        <h1 className="font-serif text-xl sm:text-2xl font-bold text-[#1F2426] dark:text-white tracking-tight">
-                          {displayTitle}
-                        </h1>
-                        <p className="font-mono text-[11px] text-stone-500 dark:text-stone-400 mt-1">
-                          Page {currentPage} of {totalPages} &middot; Select a field from the palette and click anywhere to place
-                        </p>
-                      </div>
-
-                      <div className="space-y-4">
-                        {currentHandbookPage.sections.map((sec, sIdx) => (
-                          <div key={sIdx} className="space-y-1">
-                            <h2 className="font-serif text-sm sm:text-base font-bold text-[#1F2426] dark:text-white">
-                              {sec.title}
-                            </h2>
-                            <p className="font-serif text-xs sm:text-[13.5px] text-stone-700 dark:text-stone-300 leading-relaxed">
-                              {sec.body}
+              <div className="w-full h-full flex-1 min-h-0 relative flex flex-col overflow-hidden select-none">
+                <UniversalDocumentViewer
+                  file={activeLocalFile}
+                  fileUrl={doc?.file_url || rawPreviewUrl}
+                  fileName={displayFileName}
+                  mimeType={doc?.mime_type}
+                  source={doc?.source}
+                  isGoogleDrive={fromDrive}
+                  metadata={doc?.metadata}
+                  currentPage={currentPage}
+                  onPageChange={setCurrentPage}
+                  onPageCountChange={handlePageCountDetected}
+                  disablePointerEvents={Boolean(pendingFieldType)}
+                  fallbackContent={
+                    /* Standard Document Page View matching internal review */
+                    <div className="w-full h-full flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+                      <div className="w-full max-w-2xl h-full max-h-full aspect-[1/1.33] bg-white dark:bg-[#1A1F22] rounded-2xl sm:rounded-3xl shadow-xl border border-stone-200/80 dark:border-stone-800 flex flex-col justify-between p-6 sm:p-8 overflow-y-auto select-none">
+                        <div className="space-y-4">
+                          <div className="border-b border-stone-200/70 dark:border-stone-700/70 pb-3">
+                            <div className="font-mono text-[10px] uppercase tracking-widest text-[#8C9B35] font-bold mb-1">
+                              OFFICIAL DOCUMENT &middot; READY FOR SIGNATURE
+                            </div>
+                            <h1 className="font-serif text-xl sm:text-2xl font-bold text-[#1F2426] dark:text-white tracking-tight">
+                              {displayTitle}
+                            </h1>
+                            <p className="font-mono text-[11px] text-stone-500 dark:text-stone-400 mt-1">
+                              Page {currentPage} of {totalPages} &middot; Select a field from the palette and click anywhere to place
                             </p>
                           </div>
-                        ))}
+
+                          <div className="space-y-4">
+                            {currentHandbookPage.sections.map((sec, sIdx) => (
+                              <div key={sIdx} className="space-y-1">
+                                <h2 className="font-serif text-sm sm:text-base font-bold text-[#1F2426] dark:text-white">
+                                  {sec.title}
+                                </h2>
+                                <p className="font-serif text-xs sm:text-[13.5px] text-stone-700 dark:text-stone-300 leading-relaxed">
+                                  {sec.body}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="pt-3 mt-4 border-t border-stone-200/70 dark:border-stone-700/70 flex items-center justify-between text-stone-400 font-mono text-[10.5px]">
+                          <span>PhoennixAI / Kaizen OS &middot; Secure E-Signature</span>
+                          <span>Page {currentPage} of {totalPages}</span>
+                        </div>
                       </div>
                     </div>
-
-                    <div className="pt-3 mt-4 border-t border-stone-200/70 dark:border-stone-700/70 flex items-center justify-between text-stone-400 font-mono text-[10.5px]">
-                      <span>PhoennixAI / Kaizen OS &middot; Secure E-Signature</span>
-                      <span>Page {currentPage} of {totalPages}</span>
-                    </div>
-                  </div>
-                )}
+                  }
+                />
               </div>
 
               {/* Pending Field Placement Banner */}
@@ -2622,7 +2584,15 @@ export function InternalReviewPage({
                 ? pendingDocs
                 : approvedDocs
               ).map((item) => {
-                const isPdf = item.mime_type === 'application/pdf' || item.title.toLowerCase().endsWith('.pdf');
+                const itemFmtMeta = getFormatBadgeMeta(
+                  detectDocumentFormat({
+                    fileName: item.title,
+                    fileUrl: item.file_url,
+                    mimeType: item.mime_type,
+                    source: item.source,
+                    metadata: item.metadata,
+                  })
+                );
                 const isMsa = item.title === 'Client_MSA_Template_V2.PDF';
 
                 // Subtitle formatting
@@ -2661,18 +2631,16 @@ export function InternalReviewPage({
                   <div
                     key={item.id}
                     onClick={() => {
-                      setFileObjectUrl(null);
-                      setDocId(item.id);
-                      loadDoc(item.id);
+                      handleSelectWorkspaceDoc(item.id, item);
                       setActiveTab('review');
                     }}
                     className="bg-white dark:bg-[#1A1F22] rounded-2xl px-6 py-4 border border-stone-200/60 dark:border-stone-800/80 shadow-xs flex items-center justify-between hover:shadow-md hover:border-stone-300 dark:hover:border-stone-700 transition-all cursor-pointer group"
                   >
                     {/* Left: Thumbnail & Details */}
                     <div className="flex items-center gap-4 min-w-0">
-                      <div className="w-8 h-9 rounded bg-[#EAF5EF] dark:bg-[#1C2C24] border border-[#CDE5D7] dark:border-[#2A4638] flex flex-col items-center justify-center shrink-0">
-                        <span className="font-mono text-[8px] font-bold text-[#27BA6F] uppercase">
-                          {isPdf ? 'PDF' : 'DOC'}
+                      <div className={`min-w-9 px-1.5 h-9 rounded border flex flex-col items-center justify-center shrink-0 ${itemFmtMeta.softBadgeClass}`}>
+                        <span className="font-mono text-[8px] font-bold uppercase">
+                          {itemFmtMeta.label}
                         </span>
                       </div>
                       <div className="min-w-0">
@@ -3049,10 +3017,7 @@ export function InternalReviewPage({
         onClose={() => setShowDrivePickerModal(false)}
         onDocumentImported={(newDoc) => {
           if (newDoc?.id) {
-            setFileObjectUrl(null);
-            setDocId(newDoc.id);
-            setDoc(newDoc);
-            loadDoc(newDoc.id);
+            handleSelectWorkspaceDoc(newDoc.id, newDoc);
             toast.success('Document imported', `"${newDoc.title}" loaded into e-signature.`);
           }
           api.get('/documents')

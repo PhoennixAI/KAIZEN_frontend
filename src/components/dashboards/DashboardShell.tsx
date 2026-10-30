@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Layers, LayoutDashboard, FolderKanban, Users, Settings, Bell, LogOut, Activity, User as UserIcon, UserPlus, FileText, Calendar, Hash, Building2, Compass, Loader2, X, Contrast, Command, ChevronRight } from 'lucide-react';
+import { Layers, LayoutDashboard, FolderKanban, Users, Settings, Bell, LogOut, Activity, User as UserIcon, UserPlus, FileText, Calendar, Hash, Building2, Compass, Loader2, X, Contrast, Command, ChevronRight, HardDrive, Handshake, AppWindow, Briefcase } from 'lucide-react';
 import { Home01Icon, Task01Icon, LegalDocument01Icon, UserGroup02Icon, Message01Icon, Calendar01Icon, ArrowDown01Icon, HeadsetIcon, Search02Icon } from 'hugeicons-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { User } from './types';
@@ -384,9 +384,9 @@ export function DashboardShell({
       key: 'top',
       items: [
         { icon: <Home01Icon className="w-4 h-4" />, label: 'Home', href: '/dashboard/admin', key: 'overview' },
-        { icon: <Message01Icon className="w-4 h-4" />, label: 'Inbox', href: '/dashboard/admin/inbox', key: 'inbox', permission: 'view_inbox', badge: '4' },
+        { icon: <HardDrive className="w-4 h-4" />, label: 'Inbox', href: '/dashboard/admin/inbox', key: 'inbox', permission: 'view_inbox', badge: '4' },
         {
-          icon: <LegalDocument01Icon className="w-4 h-4" />,
+          icon: <FileText className="w-4 h-4" />,
           label: 'Documents',
           href: '/dashboard/admin/documents',
           key: 'documents',
@@ -396,7 +396,7 @@ export function DashboardShell({
             { label: 'Send for E-Signature', href: '/dashboard/admin/documents', key: 'send-for-esignature' },
           ],
         },
-        { icon: <Task01Icon className="w-4 h-4" />, label: 'Ritual', href: '/dashboard/admin/ritual', key: 'ritual', permission: 'view_rituals' },
+        { icon: <Handshake className="w-4 h-4" />, label: 'Ritual', href: '/dashboard/admin/ritual', key: 'ritual', permission: 'view_rituals' },
       ],
     },
     {
@@ -404,7 +404,7 @@ export function DashboardShell({
       title: 'WORK',
       collapsible: true,
       items: [
-        { icon: <Task01Icon className="w-4 h-4" />, label: 'Delivery', href: '/dashboard/admin/delivery', key: 'delivery' },
+        { icon: <AppWindow className="w-4 h-4" />, label: 'Delivery', href: '/dashboard/admin/delivery', key: 'delivery' },
         {
           icon: <FolderKanban className="w-4 h-4" />,
           label: 'Pipeline',
@@ -425,7 +425,7 @@ export function DashboardShell({
       collapsible: true,
       items: [
         { icon: <UserIcon className="w-4 h-4" />, label: 'Clients', href: '/dashboard/admin/users?role=client', key: 'clients' },
-        { icon: <UserGroup02Icon className="w-4 h-4" />, label: 'Partners', href: '/dashboard/admin/users?role=partner', key: 'partners' },
+        { icon: <Briefcase className="w-4 h-4" />, label: 'Partners', href: '/dashboard/admin/users?role=partner', key: 'partners' },
         { icon: <Users className="w-4 h-4" />, label: 'Team Directory', href: '/dashboard/admin/users', key: 'team', permission: 'view_team_directory' },
       ],
     },
@@ -481,7 +481,7 @@ export function DashboardShell({
   const staffNavItems = [
     { icon: <Home01Icon className="w-4 h-4" />, label: 'Home', href: '/dashboard/staff', key: 'home' },
     {
-      icon: <LegalDocument01Icon className="w-4 h-4" />,
+      icon: <FileText className="w-4 h-4" />,
       label: 'Documents',
       href: '/dashboard/staff/policies',
       key: 'documents',

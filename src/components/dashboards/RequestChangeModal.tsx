@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { toast } from '@/lib/toast';
 
@@ -22,6 +22,14 @@ export function RequestChangeModal({
   const [selectedCategories, setSelectedCategories] = useState<string[]>(['Policy']);
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedCategories(['Policy']);
+      setComment('');
+      setIsSubmitting(false);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
