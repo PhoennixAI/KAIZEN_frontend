@@ -1,13 +1,19 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, AlertCircle, RotateCw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, AlertCircle, RotateCw, Upload, X, Sparkles } from 'lucide-react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import { DocumentRevision, getContributorPalette } from './contributorColors';
 
 interface PdfDocumentRendererProps {
   data: ArrayBuffer;
   currentPage: number;
   zoom: number;
+  revisions?: DocumentRevision[];
+  showHighlights?: boolean;
+  isEditing?: boolean;
+  onToggleEdit?: (editing: boolean) => void;
+  onRequestReplaceFile?: () => void;
   onPageCountChange?: (pages: number) => void;
 }
 
@@ -15,6 +21,11 @@ export function PdfDocumentRenderer({
   data,
   currentPage,
   zoom,
+  revisions = [],
+  showHighlights = true,
+  isEditing = false,
+  onToggleEdit,
+  onRequestReplaceFile,
   onPageCountChange,
 }: PdfDocumentRendererProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -189,6 +200,23 @@ export function PdfDocumentRenderer({
     };
   }, [docReady, currentPage, zoom, rotation, containerSize.width, containerSize.height]);
 
+  const latestEditedRevision = useMemo(
+    () => revisions.find((r) => r.action_type === 'edited') || null,
+    [revisions]
+  );
+
+  const highlightPalette = useMemo(
+    () =>
+      latestEditedRevision
+        ? getContributorPalette(
+            latestEditedRevision.user_id ||
+              latestEditedRevision.author_email ||
+              latestEditedRevision.author_name
+          )
+        : null,
+    [latestEditedRevision]
+  );
+
   if (error) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2">
@@ -203,8 +231,39 @@ export function PdfDocumentRenderer({
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 relative bg-stone-100 dark:bg-stone-900">
+      {/* PDF Version Replacement Bar when Edit Mode is toggled */}
+      {isEditing && (
+        <div className="px-3.5 py-2 bg-[#FAF6DF] dark:bg-amber-950/40 border-b border-[#D4B138]/50 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
+          <div className="font-mono text-[11px] text-[#7A6010] dark:text-amber-200">
+            PDFs use fixed layouts — upload an updated PDF to publish a new tracked version.
+          </div>
+          <div className="flex items-center gap-1.5">
+            {onRequestReplaceFile && (
+              <button
+                type="button"
+                onClick={onRequestReplaceFile}
+                className="px-2.5 py-1 rounded-lg bg-[#46565C] hover:bg-[#38464B] text-white font-mono text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Upload className="w-3 h-3" />
+                <span>Upload Revised PDF</span>
+              </button>
+            )}
+            {onToggleEdit && (
+              <button
+                type="button"
+                onClick={() => onToggleEdit(false)}
+                className="p-1 rounded-lg hover:bg-amber-200/50 dark:hover:bg-stone-800 text-stone-500 cursor-pointer"
+                title="Close"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Subtle rotate control in top-left corner */}
-      <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+      <div className="absolute top-12 left-2.5 z-10 flex items-center gap-1.5" style={{ top: isEditing ? 46 : 10 }}>
         <button
           type="button"
           onClick={() => setRotation((r) => (r + 90) % 360)}
@@ -215,6 +274,28 @@ export function PdfDocumentRenderer({
           <span className="hidden sm:inline">Rotate</span>
         </button>
       </div>
+
+      {/* Contributor revision highlight badge in top-right when PDF was updated */}
+      {showHighlights && latestEditedRevision && highlightPalette && (
+        <div
+          className="absolute right-2.5 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 dark:bg-stone-900/95 border shadow-sm font-mono text-[10px]"
+          style={{
+            top: isEditing ? 46 : 10,
+            borderColor: highlightPalette.hex,
+          }}
+          title={latestEditedRevision.summary}
+        >
+          <Sparkles className="w-3 h-3 shrink-0" style={{ color: highlightPalette.hex }} />
+          <span
+            className={`px-1.5 py-0.2 rounded font-bold text-[9px] ${highlightPalette.badgeClass}`}
+          >
+            v{latestEditedRevision.version_number}
+          </span>
+          <span className="font-semibold text-[#1F2426] dark:text-white truncate max-w-[160px]">
+            {latestEditedRevision.author_name}
+          </span>
+        </div>
+      )}
 
       {/* Scrollable centered canvas stage */}
       <div
@@ -231,7 +312,12 @@ export function PdfDocumentRenderer({
         <div className={`relative m-auto ${docReady ? 'block' : 'hidden'}`}>
           <canvas
             ref={canvasRef}
-            className="bg-white shadow-xl rounded-lg border border-stone-200/80 dark:border-stone-700 block"
+            className="bg-white shadow-xl rounded-lg border border-stone-200/80 dark:border-stone-700 block transition-shadow"
+            style={
+              showHighlights && highlightPalette
+                ? { boxShadow: `0 0 0 2px ${highlightPalette.hex}, 0 20px 25px -5px rgba(0,0,0,0.1)` }
+                : undefined
+            }
           />
           {pageRendering && (
             <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-stone-900/70 text-white font-mono text-[10px] flex items-center gap-1 pointer-events-none">
