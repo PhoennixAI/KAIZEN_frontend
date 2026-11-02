@@ -42,3 +42,4 @@ export * from './inbox';
 export * from './delivery/AdminDeliveryDashboard';
 export * from './AccountProfileSettings';
 export * from './SecuritySettings';
+export * from './AppearanceSettings';

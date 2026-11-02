@@ -2,17 +2,18 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Shield, BookOpen, FileText, Sliders, Check, Lock, User as UserIcon } from 'lucide-react';
+import { Shield, BookOpen, FileText, Sliders, Check, Lock, Palette, User as UserIcon } from 'lucide-react';
 import {
   AdminRolesDashboard,
   AdminOnboardingDashboard,
   AdminPoliciesDashboard,
   AccountProfileSettings,
   SecuritySettings,
+  AppearanceSettings,
   useAuthUser
 } from '@/components/dashboards';
 
-type SettingsTab = 'profile' | 'security' | 'general' | 'roles' | 'onboarding' | 'policies';
+type SettingsTab = 'profile' | 'security' | 'appearance' | 'general' | 'roles' | 'onboarding' | 'policies';
 
 function AdminSettingsContent() {
   const router = useRouter();
@@ -31,7 +32,7 @@ function AdminSettingsContent() {
     if (targetTab === 'onboarding' && !user.permissions.includes('view_onboarding')) targetTab = 'general';
     if (targetTab === 'policies' && !user.permissions.includes('view_policies')) targetTab = 'general';
 
-    if (['profile', 'security', 'roles', 'onboarding', 'policies', 'general'].includes(targetTab)) {
+    if (['profile', 'security', 'appearance', 'roles', 'onboarding', 'policies', 'general'].includes(targetTab)) {
       setActiveTab(targetTab as any);
     }
   }, [tabParam, user]);
@@ -83,6 +84,21 @@ function AdminSettingsContent() {
             <span className="flex items-center gap-3">
               <Lock className="w-4 h-4" />
               <span>Security</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabChange('appearance')}
+            className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-mono text-sm transition-all duration-200 text-left ${
+              activeTab === 'appearance'
+                ? 'bg-[#556970]/15 text-[#556970] dark:text-white font-medium border-l-4 border-[#556970] shadow-2xs'
+                : 'text-ink-4 hover:text-ink dark:hover:text-off-white hover:bg-stone/20 dark:hover:bg-slate-dark/30'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Palette className="w-4 h-4" />
+              <span>Appearance</span>
             </span>
           </button>
 
@@ -159,10 +175,11 @@ function AdminSettingsContent() {
 
         {/* Right Hand Side Display Panel */}
         <div className={`flex-1 w-full dark:bg-ink-2 rounded-2xl border border-stone/60 dark:border-stone/20 min-w-0 shadow-xs ${
-          activeTab === 'profile' || activeTab === 'security' ? 'bg-off-white' : 'bg-white p-6 sm:p-8'
+          ['profile', 'security', 'appearance'].includes(activeTab) ? 'bg-off-white' : 'bg-white p-6 sm:p-8'
         }`}>
           {activeTab === 'profile' && <AccountProfileSettings />}
           {activeTab === 'security' && <SecuritySettings />}
+          {activeTab === 'appearance' && <AppearanceSettings />}
 
           {activeTab === 'general' && (
             <div className="space-y-6 animate-in fade-in duration-200">

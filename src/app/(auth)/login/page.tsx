@@ -10,6 +10,7 @@ import { authApi, isTwoFactorChallenge } from '@/lib/auth';
 import { AxiosError } from 'axios';
 import { Layers, X } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { adoptServerAppearance } from '@/lib/appearance';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
 // ── Schemas ────────────────────────────────────────────────────────────────────
@@ -286,6 +287,7 @@ function LoginForm() {
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
       }
+      if (user) adoptServerAppearance(user, { force: true });
       const roles: string[] = user?.roles ?? [];
       const role = roles[0] || 'staff';
       routeByRole(role);
@@ -320,6 +322,7 @@ function LoginForm() {
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
       }
+      if (user) adoptServerAppearance(user, { force: true });
       const roles = user?.roles || [];
       const role = roles[0] || 'client';
       routeByRole(role);
@@ -353,6 +356,7 @@ function LoginForm() {
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
       }
+      if (user) adoptServerAppearance(user, { force: true });
       const roles = user?.roles || [];
       const role = roles[0] || 'partner';
       routeByRole(role);
