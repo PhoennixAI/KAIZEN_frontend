@@ -487,7 +487,7 @@ function PasskeysCard({ passkeys, onChanged }: { passkeys: Passkey[] | undefined
         <div className={`${rowClass} h-8`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/settings/finger-print.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
-          <p className="min-w-0 flex-1 font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No passkeys registered</p>
+          <p className="min-w-0 flex-1 font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB] dark:text-caption-dark">No passkeys registered</p>
         </div>
       )}
       {passkeys?.map((passkey) => (
@@ -495,18 +495,18 @@ function PasskeysCard({ passkeys, onChanged }: { passkeys: Passkey[] | undefined
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/settings/finger-print.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 font-body">
-            <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477]">{passkey.name}</p>
-            <p className="text-[8px] leading-3 text-[#A0A9AB]">
+            <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477] dark:text-off-white">{passkey.name}</p>
+            <p className="text-[8px] leading-3 text-[#A0A9AB] dark:text-caption-dark">
               {passkey.last_used_at ? `Last used ${timeAgo(passkey.last_used_at).toLowerCase()}` : 'Not used yet'}
             </p>
           </div>
-          <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944]">Active</p>
+          <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944] dark:text-olive-bright">Active</p>
           <button
             type="button"
             onClick={() => removePasskey(passkey)}
             disabled={removingId === passkey.id}
             aria-label={`Remove passkey ${passkey.name}`}
-            className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)] disabled:opacity-60"
+            className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)] disabled:opacity-60 dark:text-danger-bright"
           >
             {removingId === passkey.id ? 'Removing…' : 'Remove'}
           </button>

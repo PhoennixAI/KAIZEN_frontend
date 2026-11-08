@@ -238,6 +238,7 @@ function LoginForm() {
       const res = await authApi.passkeyLogin(activeTab);
       const user = res.data.user as unknown as SignedInUser;
       if (user?.theme_preference) setTheme(user.theme_preference);
+      adoptServerAppearance(user, { force: true });
       routeByRole(user?.roles?.[0] || (activeTab === 'internal' ? 'staff' : activeTab));
     } catch (err) {
       const name = (err as { name?: string })?.name;
