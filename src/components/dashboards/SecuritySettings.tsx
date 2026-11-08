@@ -779,7 +779,7 @@ export function SecuritySettings() {
       {/* Page Header */}
       <div className="flex flex-col gap-3">
         <h2 className="font-display font-bold text-[26.667px] leading-8 text-ink dark:text-white">Security</h2>
-        <p className="font-body text-[14px] leading-4 text-[#6B7477]">Manage passwords, passkey, sessions and multifactor authentication.</p>
+        <p className="font-body text-[14px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">Manage passwords, passkey, sessions and multifactor authentication.</p>
       </div>
 
       {loadFailed && (
