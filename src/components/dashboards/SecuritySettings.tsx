@@ -94,7 +94,7 @@ export const nextPolicyRoll = (keys: ApiKey[]) =>
 
 const cardClass = 'flex w-full flex-col gap-2.5 rounded-xl border border-stone/50 bg-white p-3 dark:border-stone/30 dark:bg-ink-2';
 const headingClass = 'font-display font-bold text-[16px] leading-6 text-ink dark:text-off-white';
-const descriptionClass = 'font-body text-[12px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]';
+const descriptionClass = 'font-body text-[12px] leading-4 text-[#6B7477] dark:text-caption-dark';
 const rowClass = 'flex w-full items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 dark:border-stone/30 dark:bg-stone/10';
 const smallButtonClass =
   'flex h-5 shrink-0 items-center justify-center gap-[3.981px] rounded-[4.977px] bg-fog px-[6.908px] font-mono text-[6.47px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:opacity-60';
@@ -178,7 +178,7 @@ function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel
           <input type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={fieldClass} />
         </label>
       </div>
-      <p className="font-body text-[11px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">
+      <p className="font-body text-[11px] leading-4 text-[#6B7477] dark:text-caption-dark">
         At least 8 characters, with an uppercase letter and a number. Other devices will be signed out.
       </p>
       {error && (
@@ -779,7 +779,7 @@ export function SecuritySettings() {
       {/* Page Header */}
       <div className="flex flex-col gap-3">
         <h2 className="font-display font-bold text-[26.667px] leading-8 text-ink dark:text-white">Security</h2>
-        <p className="font-body text-[14px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">Manage passwords, passkey, sessions and multifactor authentication.</p>
+        <p className="font-body text-[14px] leading-4 text-[#6B7477] dark:text-caption-dark">Manage passwords, passkey, sessions and multifactor authentication.</p>
       </div>
 
       {loadFailed && (
@@ -802,7 +802,7 @@ export function SecuritySettings() {
             <div className="flex w-full items-center gap-3">
               <h3 id="security-password" className={`flex-1 ${headingClass}`}>Master Password</h3>
               {overview?.has_password && (
-                <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-[rgba(171,169,68,0.3)] px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#ABA944] dark:bg-[rgba(171,169,68,0.2)] dark:text-[#D4D27A]">
+                <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-[rgba(171,169,68,0.3)] px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#ABA944] dark:bg-[rgba(171,169,68,0.2)] dark:text-olive-bright">
                   {daysAgoLabel(overview.password_changed_at)}
                 </span>
               )}
@@ -812,10 +812,10 @@ export function SecuritySettings() {
             ) : (
               <div className="flex w-full items-center gap-3">
                 <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body leading-[19.2px] dark:border-stone/30 dark:bg-stone/10">
-                  <p className="min-w-0 flex-1 truncate text-[12.8px] text-[#A0A9AB] dark:text-[#C9CFD1]" aria-label="Password hidden">
+                  <p className="min-w-0 flex-1 truncate text-[12.8px] text-[#A0A9AB] dark:text-caption-dark" aria-label="Password hidden">
                     {overview?.has_password === false ? 'No password set' : 'xxxxxxxxxxxxxxxxxxxxx'}
                   </p>
-                  <p className="shrink-0 text-[6.4px] text-ink-2 dark:text-[#C9CFD1]">Stored as a bcrypt hash</p>
+                  <p className="shrink-0 text-[6.4px] text-ink-2 dark:text-caption-dark">Stored as a bcrypt hash</p>
                 </div>
                 <button
                   type="button"
@@ -843,7 +843,7 @@ export function SecuritySettings() {
           <h3 id="security-sessions" className={`w-full ${headingClass}`}>Active Sessions</h3>
           {overview?.sessions.length === 0 && (
             <div className={rowClass}>
-              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB] dark:text-[#C9CFD1]">No other active sessions</p>
+              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB] dark:text-caption-dark">No other active sessions</p>
             </div>
           )}
           {overview?.sessions.map((session) => (
@@ -860,14 +860,14 @@ export function SecuritySettings() {
                 <p className="text-[12.8px] leading-[19.2px] text-[#6B7477] dark:text-off-white">
                   {session.device} - {session.os}
                 </p>
-                <p className="text-[8px] leading-3 text-[#A0A9AB] dark:text-[#C9CFD1]">
+                <p className="text-[8px] leading-3 text-[#A0A9AB] dark:text-caption-dark">
                   {session.is_current
                     ? `Current Session - ${session.browser}`
                     : [session.browser, session.ip_address, timeAgo(session.last_seen_at)].filter(Boolean).join(' - ')}
                 </p>
               </div>
               {session.is_current ? (
-                <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944] dark:text-[#D4D27A]">Online</p>
+                <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944] dark:text-olive-bright">Online</p>
               ) : (
                 <button
                   type="button"

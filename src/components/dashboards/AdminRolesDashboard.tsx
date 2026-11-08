@@ -427,7 +427,7 @@ export function AdminRolesDashboard() {
                         <div>
                           <div className="font-body font-medium text-ink dark:text-off-white capitalize">{role.name}</div>
                           {role.name === 'admin' && (
-                            <span className="badge badge-suspended text-[8px] dark:bg-[#C0392B]/25 dark:text-[#F08A80]">System</span>
+                            <span className="badge badge-suspended text-[8px]">System</span>
                           )}
                         </div>
                       </div>
@@ -439,16 +439,16 @@ export function AdminRolesDashboard() {
                       <div className="flex flex-wrap gap-1">
                         {role.permissions?.length > 0 ? (
                           <>
-                            <span className="badge badge-active dark:bg-stone/15 dark:text-off-white">{role.permissions.length} perm{role.permissions.length !== 1 ? 's' : ''}</span>
+                            <span className="badge badge-active">{role.permissions.length} perm{role.permissions.length !== 1 ? 's' : ''}</span>
                             {[...new Set(role.permissions.map(p => p.module))].slice(0, 2).map(mod => (
-                              <span key={mod} className="badge badge-invited dark:bg-stone/15 dark:text-[#C9CFD1]">{mod}</span>
+                              <span key={mod} className="badge badge-invited">{mod}</span>
                             ))}
                             {[...new Set(role.permissions.map(p => p.module))].length > 2 && (
-                              <span className="badge badge-invited dark:bg-stone/15 dark:text-[#C9CFD1]">+{[...new Set(role.permissions.map(p => p.module))].length - 2}</span>
+                              <span className="badge badge-invited">+{[...new Set(role.permissions.map(p => p.module))].length - 2}</span>
                             )}
                           </>
                         ) : (
-                          <span className="badge badge-invited dark:bg-stone/15 dark:text-[#C9CFD1]">None</span>
+                          <span className="badge badge-invited">None</span>
                         )}
                       </div>
                     </td>

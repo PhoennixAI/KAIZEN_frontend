@@ -108,7 +108,7 @@ export function AccountProfileSettings() {
       {/* Page Header */}
       <div className="flex flex-col gap-3">
         <h2 className="font-display font-bold text-[26.667px] leading-8 text-ink dark:text-white">Account / Profile</h2>
-        <p className="font-body text-[14px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">Your Identity and Profile Credentials Across Kaizen OS.</p>
+        <p className="font-body text-[14px] leading-4 text-[#6B7477] dark:text-caption-dark">Your Identity and Profile Credentials Across Kaizen OS.</p>
       </div>
 
       {loadFailed && (
@@ -155,7 +155,7 @@ export function AccountProfileSettings() {
                 Remove
               </button>
             </div>
-            <p className="font-body text-[11px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">Recommended: 256 x 256px square JPEG, PNG or WebP, up to 2 MB.</p>
+            <p className="font-body text-[11px] leading-4 text-[#6B7477] dark:text-caption-dark">Recommended: 256 x 256px square JPEG, PNG or WebP, up to 2 MB.</p>
           </div>
         </div>
 

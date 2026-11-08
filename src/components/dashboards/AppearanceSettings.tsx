@@ -73,7 +73,7 @@ function SegmentedControl<T extends string>({
             className={`flex h-full items-center justify-center rounded-[3.692px] px-[18.462px] font-mono text-[18px] leading-none tracking-[-0.18px] transition-colors ${
               selected
                 ? 'bg-olive text-white drop-shadow-[0_12px_15px_rgba(0,0,0,0.12)]'
-                : 'text-[#6B7477] hover:text-ink dark:text-[#B8BFC1] dark:hover:text-off-white'
+                : 'text-[#6B7477] hover:text-ink dark:text-caption-dark dark:hover:text-off-white'
             }`}
           >
             {option.label}
@@ -122,7 +122,7 @@ export function AppearanceSettings() {
       {/* Page Header */}
       <div className="flex flex-col gap-3">
         <h2 className="font-display font-bold text-[26.667px] leading-8 text-ink dark:text-white">Appearance &amp; Theme</h2>
-        <p className="font-body text-[14px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">Customize the interface theme, accent colour, text scaling and density.</p>
+        <p className="font-body text-[14px] leading-4 text-[#6B7477] dark:text-caption-dark">Customize the interface theme, accent colour, text scaling and density.</p>
       </div>
 
       <div className="flex max-w-[800px] flex-col gap-8">
@@ -170,7 +170,7 @@ export function AppearanceSettings() {
         <div className="flex flex-col gap-2">
           <p className={`flex items-center gap-1.5 ${fieldLabelClass}`}>
             Live Visual Preview
-            <Eye className="size-3.5 text-[#6B7477] dark:text-[#B8BFC1]" aria-hidden="true" />
+            <Eye className="size-3.5 text-[#6B7477] dark:text-caption-dark" aria-hidden="true" />
           </p>
           <div className="flex w-full flex-col gap-3 rounded-xl border border-stone/50 bg-white p-3 dark:bg-ink-2" aria-label="Live preview">
             <div className="flex w-full items-center gap-3">
@@ -179,18 +179,18 @@ export function AppearanceSettings() {
                 In Progress
               </span>
             </div>
-            <p className="font-body text-[12px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">
+            <p className="font-body text-[12px] leading-4 text-[#6B7477] dark:text-caption-dark">
               This live preview showcases how typography, line height, paddings, and data grids visually scale across Kaizen OS based on your selected text
               size ({textSizeLabel}) and density ({densityLabel}).
             </p>
             <div className="flex w-full gap-3">
               {[
                 { label: 'Task Score', value: '18 / 24', color: 'text-ink-2 dark:text-off-white' },
-                { label: 'Velocity', value: '+14% Target', color: 'text-[#47B881] dark:text-[#86E0B4]' },
-                { label: 'Authority', value: '82% Autonomous', color: 'text-[#ABA944] dark:text-[#D4D27A]' },
+                { label: 'Velocity', value: '+14% Target', color: 'text-[#47B881] dark:text-success-bright' },
+                { label: 'Authority', value: '82% Autonomous', color: 'text-[#ABA944] dark:text-olive-bright' },
               ].map((metric) => (
                 <div key={metric.label} className="flex min-w-0 flex-1 flex-col gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body dark:border-stone/30 dark:bg-stone/10">
-                  <p className="text-[10px] leading-[19.2px] text-[#A0A9AB] dark:text-[#C9CFD1]">{metric.label}</p>
+                  <p className="text-[10px] leading-[19.2px] text-[#A0A9AB] dark:text-caption-dark">{metric.label}</p>
                   <p className={`text-[12px] font-bold leading-4 ${metric.color}`}>{metric.value}</p>
                 </div>
               ))}
