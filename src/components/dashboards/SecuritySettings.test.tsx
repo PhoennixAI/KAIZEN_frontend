@@ -7,12 +7,15 @@ const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), delet
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/api', () => ({ default: api }));
 vi.mock('@/lib/toast', () => ({ toast }));
+const webauthn = vi.hoisted(() => ({ startRegistration: vi.fn(), browserSupportsWebAuthn: vi.fn(() => true) }));
+vi.mock('@simplewebauthn/browser', () => webauthn);
 
 const NOW = new Date('2026-10-29T12:00:00Z').getTime();
 const overview = {
   has_password: true,
   two_factor_enabled: false,
   backup_codes_remaining: 0,
+  passkeys: [] as { id: string; name: string; created_at: string; last_used_at: string | null }[],
   password_changed_at: new Date(NOW - 42 * 24 * 60 * 60 * 1000).toISOString(),
   sessions: [
     { id: 's1', device: 'Mac', os: 'macOS', browser: 'Chrome 128', type: 'desktop', ip_address: '127.0.0.1', last_seen_at: new Date().toISOString(), is_current: true },
@@ -88,11 +91,12 @@ describe('SecuritySettings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Current password is incorrect.');
   });
 
-  it('shows passkeys and API keys as not yet available', async () => {
+  it('shows API keys as not yet available', async () => {
     render(<SecuritySettings />);
     await screen.findAllByTestId('session-row');
     expect(screen.getByRole('switch', { name: 'Multi-factor authentication' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Add Passkey' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add Passkey' })).toBeEnabled();
+    expect(screen.getByText('No passkeys registered')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Manage Keys' })).toBeDisabled();
   });
 
@@ -156,6 +160,59 @@ describe('SecuritySettings', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Turn Off 2FA' }));
       expect(api.post).toHaveBeenCalledWith('/users/me/2fa/disable', { password: 'Password1', code: '123456' });
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Two-factor authentication is off'));
+    });
+  });
+
+  describe('passkeys', () => {
+    it('adds a passkey through the browser prompt', async () => {
+      api.post.mockImplementation(async (url: string) => {
+        if (url === '/users/me/passkeys/register/options') return { data: { data: { options: { challenge: 'c' }, challenge_id: 'ch-1' } } };
+        if (url === '/users/me/passkeys/register/verify') return { data: { data: { passkey: { id: 'p1', name: 'Chrome on macOS' } } } };
+        throw new Error(url);
+      });
+      webauthn.startRegistration.mockResolvedValue({ id: 'cred-1' });
+      render(<SecuritySettings />);
+      await screen.findAllByTestId('session-row');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add Passkey' }));
+      expect(webauthn.startRegistration).toHaveBeenCalledWith({ optionsJSON: { challenge: 'c' } });
+      expect(api.post).toHaveBeenCalledWith('/users/me/passkeys/register/verify', { challenge_id: 'ch-1', response: { id: 'cred-1' } });
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Passkey added', 'Chrome on macOS. You can now sign in with it.'));
+      expect(api.get).toHaveBeenCalledTimes(2); // reloads the list
+    });
+
+    it('stays quiet when the user closes the browser prompt', async () => {
+      api.post.mockResolvedValue({ data: { data: { options: {}, challenge_id: 'ch-1' } } });
+      webauthn.startRegistration.mockRejectedValue(Object.assign(new Error('cancelled'), { name: 'NotAllowedError' }));
+      render(<SecuritySettings />);
+      await screen.findAllByTestId('session-row');
+      await userEvent.click(screen.getByRole('button', { name: 'Add Passkey' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Add Passkey' })).toBeEnabled());
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('lists passkeys and removes one', async () => {
+      api.get.mockResolvedValue({
+        data: { data: { ...overview, passkeys: [{ id: 'p1', name: 'Safari on iOS 18', created_at: new Date().toISOString(), last_used_at: null }] } },
+      });
+      api.delete.mockResolvedValue({ data: { success: true } });
+      render(<SecuritySettings />);
+      const row = await screen.findByTestId('passkey-row');
+      expect(within(row).getByText('Safari on iOS 18')).toBeInTheDocument();
+      expect(within(row).getByText('Not used yet')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Remove passkey Safari on iOS 18' }));
+      expect(api.delete).toHaveBeenCalledWith('/users/me/passkeys/p1');
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Passkey removed', 'Safari on iOS 18'));
+    });
+
+    it('disables Add Passkey in browsers without WebAuthn', async () => {
+      webauthn.browserSupportsWebAuthn.mockReturnValue(false);
+      render(<SecuritySettings />);
+      await screen.findAllByTestId('session-row');
+      expect(screen.getByRole('button', { name: 'Add Passkey' })).toBeDisabled();
+      expect(screen.getByText('This browser does not support passkeys.')).toBeInTheDocument();
+      webauthn.browserSupportsWebAuthn.mockReturnValue(true);
     });
   });
 });

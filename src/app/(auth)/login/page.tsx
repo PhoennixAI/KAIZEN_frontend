@@ -228,6 +228,26 @@ function LoginForm() {
   const [partnerState, setPartnerState] = useState<PartnerState>('default');
   const [partnerWrongTab, setPartnerWrongTab] = useState<string | null>(null);
 
+  const [passkeyError, setPasskeyError] = useState('');
+
+  const onPasskeySignIn = async () => {
+    setIsLoading(true);
+    setPasskeyError('');
+    try {
+      const res = await authApi.passkeyLogin(activeTab);
+      const user = res.data.user as unknown as SignedInUser;
+      if (user?.theme_preference) setTheme(user.theme_preference);
+      routeByRole(user?.roles?.[0] || (activeTab === 'internal' ? 'staff' : activeTab));
+    } catch (err) {
+      const name = (err as { name?: string })?.name;
+      if (name === 'NotAllowedError' || name === 'AbortError') return; // closed the prompt
+      const data = (err as AxiosError<{ message?: string; error?: string }>).response?.data;
+      setPasskeyError(data?.message || 'Your device could not sign in with a passkey.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // Set when the password was right but the account needs a 2FA code
   const [twoFactor, setTwoFactor] = useState<{ challengeToken: string; fallbackRole: string } | null>(null);
 
@@ -370,6 +390,7 @@ function LoginForm() {
 
   const switchTab = (tab: Tab) => {
     setActiveTab(tab);
+    setPasskeyError('');
     setStaffState('default');
     setStaffWrongTab(null);
     setClientState('default');
@@ -722,6 +743,23 @@ function LoginForm() {
               </>
             )}
 
+            {/* ── PASSKEY (all tabs) ──────────────────────────────────────── */}
+            <div className="mt-6 border-t border-stone/40 pt-5 dark:border-stone/20">
+              <button
+                type="button"
+                onClick={onPasskeySignIn}
+                disabled={isLoading}
+                className="btn-secondary w-full disabled:opacity-60"
+              >
+                Sign in with a passkey
+              </button>
+              <p className="mt-2 text-center font-body text-xs text-ink-4">Touch ID, Face ID, Windows Hello or a security key</p>
+              {passkeyError && (
+                <p role="alert" className="mt-2 text-center font-body text-xs text-red-600 dark:text-red-400">
+                  {passkeyError}
+                </p>
+              )}
+            </div>
           </div>
           {/* End card */}
 

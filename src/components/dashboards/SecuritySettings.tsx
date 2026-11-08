@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import api from '@/lib/api';
 import { toast } from '@/lib/toast';
 
@@ -20,7 +21,15 @@ interface SecurityOverview {
   password_changed_at: string;
   two_factor_enabled: boolean;
   backup_codes_remaining: number;
+  passkeys: Passkey[];
   sessions: SecuritySession[];
+}
+
+export interface Passkey {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
 }
 
 interface TwoFactorSetup {
@@ -380,6 +389,96 @@ function TwoFactorCard({ overview, onChanged }: { overview: SecurityOverview | n
   );
 }
 
+// WebAuthn errors the user caused (closed the prompt, timed out) aren't failures worth alarming about
+const isPasskeyCancel = (err: unknown) => (err as { name?: string })?.name === 'NotAllowedError' || (err as { name?: string })?.name === 'AbortError';
+
+function PasskeysCard({ passkeys, onChanged }: { passkeys: Passkey[] | undefined; onChanged: () => void }) {
+  const [isAdding, setIsAdding] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const supported = typeof window === 'undefined' || browserSupportsWebAuthn();
+
+  const addPasskey = async () => {
+    setIsAdding(true);
+    try {
+      const { data } = await api.post('/users/me/passkeys/register/options');
+      const response = await startRegistration({ optionsJSON: data.data.options });
+      const res = await api.post('/users/me/passkeys/register/verify', { challenge_id: data.data.challenge_id, response });
+      toast.success('Passkey added', `${res.data.data.passkey.name}. You can now sign in with it.`);
+      onChanged();
+    } catch (err) {
+      if (isPasskeyCancel(err)) return;
+      const name = (err as { name?: string })?.name;
+      if (name === 'InvalidStateError') {
+        toast.error('Already added', 'This device already has a passkey for your account.');
+      } else {
+        toast.error('Passkey not added', serverMessage(err) || 'Your device could not create a passkey.');
+      }
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const removePasskey = async (passkey: Passkey) => {
+    setRemovingId(passkey.id);
+    try {
+      await api.delete(`/users/me/passkeys/${passkey.id}`);
+      toast.success('Passkey removed', passkey.name);
+      onChanged();
+    } catch (err) {
+      toast.error('Remove failed', serverMessage(err) || 'The passkey is still active.');
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
+  return (
+    <section className={cardClass} aria-labelledby="security-passkeys">
+      <div className="flex w-full items-center justify-between">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <h3 id="security-passkeys" className={headingClass}>Passkey Biometrics</h3>
+          <p className={descriptionClass}>
+            {supported ? 'Hardware tokens and device biometric credentials' : 'This browser does not support passkeys.'}
+          </p>
+        </div>
+        <button type="button" onClick={addPasskey} disabled={!passkeys || isAdding || !supported} className={smallButtonClass}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/settings/plus-sign.svg" alt="" width={7.46} height={7.46} />
+          {isAdding ? 'Waiting for device…' : 'Add Passkey'}
+        </button>
+      </div>
+      {passkeys?.length === 0 && (
+        <div className={`${rowClass} h-8`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/settings/finger-print.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
+          <p className="min-w-0 flex-1 font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No passkeys registered</p>
+        </div>
+      )}
+      {passkeys?.map((passkey) => (
+        <div key={passkey.id} className={rowClass} data-testid="passkey-row">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/settings/finger-print.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 font-body">
+            <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477]">{passkey.name}</p>
+            <p className="text-[8px] leading-3 text-[#A0A9AB]">
+              {passkey.last_used_at ? `Last used ${timeAgo(passkey.last_used_at).toLowerCase()}` : 'Not used yet'}
+            </p>
+          </div>
+          <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944]">Active</p>
+          <button
+            type="button"
+            onClick={() => removePasskey(passkey)}
+            disabled={removingId === passkey.id}
+            aria-label={`Remove passkey ${passkey.name}`}
+            className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)] disabled:opacity-60"
+          >
+            {removingId === passkey.id ? 'Removing…' : 'Remove'}
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function SecuritySettings() {
   const [overview, setOverview] = useState<SecurityOverview | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -484,24 +583,7 @@ export function SecuritySettings() {
         <TwoFactorCard overview={overview} onChanged={loadOverview} />
 
         {/* Passkeys */}
-        <section className={cardClass} aria-labelledby="security-passkeys">
-          <div className="flex w-full items-center justify-between">
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
-              <h3 id="security-passkeys" className={headingClass}>Passkey Biometrics</h3>
-              <p className={descriptionClass}>Hardware tokens and device biometric credentials</p>
-            </div>
-            <button type="button" disabled title="Passkeys are not available yet" className={smallButtonClass}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icons/settings/plus-sign.svg" alt="" width={7.46} height={7.46} />
-              Add Passkey
-            </button>
-          </div>
-          <div className={`${rowClass} h-8`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/settings/finger-print.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
-            <p className="min-w-0 flex-1 font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No passkeys registered</p>
-          </div>
-        </section>
+        <PasskeysCard passkeys={overview?.passkeys} onChanged={loadOverview} />
 
         {/* Active Sessions */}
         <section className={cardClass} aria-labelledby="security-sessions">

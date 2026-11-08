@@ -80,6 +80,16 @@ export const authApi = {
     return res.data;
   },
 
+  // Passwordless sign-in: the browser's passkey prompt (Touch ID, Face ID, security key)
+  passkeyLogin: async (login_context?: string) => {
+    const { startAuthentication } = await import('@simplewebauthn/browser');
+    const { data } = await api.post<{ data: { options: Parameters<typeof startAuthentication>[0]['optionsJSON']; challenge_id: string } }>('/auth/passkey/options');
+    const response = await startAuthentication({ optionsJSON: data.data.options });
+    const res = await api.post<AuthResponse>('/auth/passkey/verify', { challenge_id: data.data.challenge_id, response, login_context });
+    storeAccessToken(res.data.data.accessToken);
+    return res.data;
+  },
+
   // Second sign-in step for accounts with 2FA: an authenticator code or a backup code
   verifyTwoFactor: async (data: { challenge_token: string; code: string }) => {
     const res = await api.post<AuthResponse>('/auth/2fa/verify', data);

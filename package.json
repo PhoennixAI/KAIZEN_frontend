@@ -15,6 +15,7 @@
     "@hookform/resolvers": "^5.4.0",
     "@livekit/components-react": "^2.9.24",
     "@livekit/components-styles": "^1.2.0",
+    "@simplewebauthn/browser": "^13.1.0",
     "@types/js-cookie": "^3.0.6",
     "axios": "^1.18.0",
     "date-fns": "^4.4.0",
