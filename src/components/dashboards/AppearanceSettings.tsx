@@ -179,7 +179,7 @@ export function AppearanceSettings() {
                 In Progress
               </span>
             </div>
-            <p className="font-body text-[12px] leading-4 text-[#6B7477]">
+            <p className="font-body text-[12px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">
               This live preview showcases how typography, line height, paddings, and data grids visually scale across Kaizen OS based on your selected text
               size ({textSizeLabel}) and density ({densityLabel}).
             </p>
@@ -189,8 +189,8 @@ export function AppearanceSettings() {
                 { label: 'Velocity', value: '+14% Target', color: 'text-[#47B881]' },
                 { label: 'Authority', value: '82% Autonomous', color: 'text-[#ABA944]' },
               ].map((metric) => (
-                <div key={metric.label} className="flex min-w-0 flex-1 flex-col gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body">
-                  <p className="text-[10px] leading-[19.2px] text-[#A0A9AB]">{metric.label}</p>
+                <div key={metric.label} className="flex min-w-0 flex-1 flex-col gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body dark:border-stone/30 dark:bg-stone/10">
+                  <p className="text-[10px] leading-[19.2px] text-[#A0A9AB] dark:text-[#C9CFD1]">{metric.label}</p>
                   <p className={`text-[12px] font-bold leading-4 ${metric.color}`}>{metric.value}</p>
                 </div>
               ))}
