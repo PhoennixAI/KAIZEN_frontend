@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SecuritySettings, daysAgoLabel, timeAgo } from './SecuritySettings';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), delete: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/api', () => ({ default: api }));
 vi.mock('@/lib/toast', () => ({ toast }));
@@ -11,6 +11,8 @@ vi.mock('@/lib/toast', () => ({ toast }));
 const NOW = new Date('2026-10-29T12:00:00Z').getTime();
 const overview = {
   has_password: true,
+  two_factor_enabled: false,
+  backup_codes_remaining: 0,
   password_changed_at: new Date(NOW - 42 * 24 * 60 * 60 * 1000).toISOString(),
   sessions: [
     { id: 's1', device: 'Mac', os: 'macOS', browser: 'Chrome 128', type: 'desktop', ip_address: '127.0.0.1', last_seen_at: new Date().toISOString(), is_current: true },
@@ -86,10 +88,10 @@ describe('SecuritySettings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Current password is incorrect.');
   });
 
-  it('shows 2FA, passkeys and API keys as not yet available', async () => {
+  it('shows passkeys and API keys as not yet available', async () => {
     render(<SecuritySettings />);
     await screen.findAllByTestId('session-row');
-    expect(screen.getByRole('switch', { name: 'Multi-factor authentication' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Multi-factor authentication' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Add Passkey' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Manage Keys' })).toBeDisabled();
   });
@@ -99,5 +101,61 @@ describe('SecuritySettings', () => {
     render(<SecuritySettings />);
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     expect(await screen.findAllByTestId('session-row')).toHaveLength(2);
+  });
+
+  describe('two-factor authentication', () => {
+    const switch2fa = () => screen.getByRole('switch', { name: 'Multi-factor authentication' });
+
+    it('turns 2FA on: QR code, confirm code, then backup codes once', async () => {
+      api.post.mockImplementation(async (url: string) => {
+        if (url === '/users/me/2fa/setup') return { data: { data: { secret: 'JBSWY3DPEHPK3PXP', qr_code: 'data:image/png;base64,AAAA' } } };
+        if (url === '/users/me/2fa/enable') return { data: { data: { backup_codes: ['aaaaa-bbbbb', 'ccccc-ddddd'] } } };
+        throw new Error(url);
+      });
+      render(<SecuritySettings />);
+      await screen.findAllByTestId('session-row');
+
+      await userEvent.click(switch2fa());
+      expect(await screen.findByAltText('QR code for your authenticator app')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+      expect(screen.getByLabelText('Setup key')).toHaveTextContent('JBSW Y3DP EHPK 3PXP');
+
+      await userEvent.type(screen.getByLabelText(/Enter the 6-digit code/), '12a3456');
+      await userEvent.click(screen.getByRole('button', { name: 'Turn On' }));
+      expect(api.post).toHaveBeenCalledWith('/users/me/2fa/enable', { code: '123456' });
+
+      const codes = await screen.findByLabelText('Backup codes');
+      expect(within(codes).getByText('aaaaa-bbbbb')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /saved them/ }));
+      expect(screen.queryByLabelText('Backup codes')).not.toBeInTheDocument();
+    });
+
+    it('keeps 2FA off and shows the error when the code is wrong', async () => {
+      api.post.mockImplementation(async (url: string) => {
+        if (url === '/users/me/2fa/setup') return { data: { data: { secret: 'JBSWY3DPEHPK3PXP', qr_code: 'data:image/png;base64,AAAA' } } };
+        throw { response: { data: { message: 'That code is not valid.' } } };
+      });
+      render(<SecuritySettings />);
+      await screen.findAllByTestId('session-row');
+      await userEvent.click(switch2fa());
+      await userEvent.type(await screen.findByLabelText(/Enter the 6-digit code/), '000000');
+      await userEvent.click(screen.getByRole('button', { name: 'Turn On' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('That code is not valid.');
+      expect(screen.queryByLabelText('Backup codes')).not.toBeInTheDocument();
+    });
+
+    it('turns 2FA off with password and code', async () => {
+      api.get.mockResolvedValue({ data: { data: { ...overview, two_factor_enabled: true, backup_codes_remaining: 9 } } });
+      api.post.mockResolvedValue({ data: { success: true } });
+      render(<SecuritySettings />);
+      expect(await screen.findByText('On. 9 backup codes left.')).toBeInTheDocument();
+      expect(switch2fa()).toHaveAttribute('aria-checked', 'true');
+
+      await userEvent.click(switch2fa());
+      await userEvent.type(screen.getByLabelText('Password'), 'Password1');
+      await userEvent.type(screen.getByLabelText('Authenticator or backup code'), '123456');
+      await userEvent.click(screen.getByRole('button', { name: 'Turn Off 2FA' }));
+      expect(api.post).toHaveBeenCalledWith('/users/me/2fa/disable', { password: 'Password1', code: '123456' });
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Two-factor authentication is off'));
+    });
   });
 });

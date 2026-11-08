@@ -18,7 +18,14 @@ export interface SecuritySession {
 interface SecurityOverview {
   has_password: boolean;
   password_changed_at: string;
+  two_factor_enabled: boolean;
+  backup_codes_remaining: number;
   sessions: SecuritySession[];
+}
+
+interface TwoFactorSetup {
+  secret: string;
+  qr_code: string;
 }
 
 const serverMessage = (err: unknown) =>
@@ -51,7 +58,19 @@ const smallButtonClass =
 const fieldClass =
   'h-8 w-full rounded-[6.4px] border-[0.8px] border-stone bg-white px-2 font-body text-[12.8px] text-ink outline-none focus:border-slate';
 
-function Toggle({ checked, disabled, label, title }: { checked: boolean; disabled?: boolean; label: string; title?: string }) {
+function Toggle({
+  checked,
+  disabled,
+  label,
+  title,
+  onClick,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  title?: string;
+  onClick?: () => void;
+}) {
   return (
     <button
       type="button"
@@ -60,6 +79,7 @@ function Toggle({ checked, disabled, label, title }: { checked: boolean; disable
       aria-label={label}
       title={title}
       disabled={disabled}
+      onClick={onClick}
       className={`relative h-[18.235px] w-[30px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
         checked ? 'bg-slate' : 'bg-stone'
       }`}
@@ -140,6 +160,223 @@ function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel
         </button>
       </div>
     </form>
+  );
+}
+
+const codeFieldClass = `${fieldClass} max-w-[180px] font-mono tracking-[0.2em]`;
+const primaryButtonClass =
+  'h-8 rounded-[6.4px] bg-slate px-3 font-mono text-[12px] font-medium text-white transition-colors hover:bg-slate-dark disabled:opacity-60';
+const secondaryButtonClass = 'h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog';
+
+type TwoFactorStep = 'idle' | 'setup' | 'codes' | 'disable';
+
+function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  const text = `Kaizen OS backup codes\nEach code works once.\n\n${codes.join('\n')}\n`;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Backup codes copied');
+    } catch {
+      toast.error('Copy failed', 'Select the codes and copy them manually.');
+    }
+  };
+
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'kaizen-backup-codes.txt';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="flex w-full flex-col gap-2" aria-label="Backup codes">
+      <p className={descriptionClass}>
+        Save these backup codes somewhere safe. Each one signs you in once if you lose your phone. They won&apos;t be shown again.
+      </p>
+      <ul className="grid grid-cols-2 gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-3 font-mono text-[12px] text-ink sm:grid-cols-5">
+        {codes.map((code) => (
+          <li key={code}>{code}</li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <button type="button" onClick={copy} className={secondaryButtonClass}>Copy</button>
+        <button type="button" onClick={download} className={secondaryButtonClass}>Download</button>
+        <button type="button" onClick={onDone} className={primaryButtonClass}>I&apos;ve saved them</button>
+      </div>
+    </div>
+  );
+}
+
+function TwoFactorCard({ overview, onChanged }: { overview: SecurityOverview | null; onChanged: () => void }) {
+  const [step, setStep] = useState<TwoFactorStep>('idle');
+  const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [isBusy, setIsBusy] = useState(false);
+
+  const enabled = Boolean(overview?.two_factor_enabled);
+
+  const reset = () => {
+    setStep('idle');
+    setSetup(null);
+    setCode('');
+    setPassword('');
+    setError('');
+  };
+
+  const startSetup = async () => {
+    setIsBusy(true);
+    setError('');
+    try {
+      const res = await api.post('/users/me/2fa/setup');
+      setSetup(res.data.data);
+      setStep('setup');
+    } catch (err) {
+      toast.error('Could not start setup', serverMessage(err) || 'Please try again.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleToggle = () => {
+    if (step !== 'idle') return;
+    if (enabled) setStep('disable');
+    else startSetup();
+  };
+
+  const submitEnable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsBusy(true);
+    setError('');
+    try {
+      const res = await api.post('/users/me/2fa/enable', { code });
+      setBackupCodes(res.data.data.backup_codes);
+      setSetup(null);
+      setCode('');
+      setStep('codes');
+      onChanged();
+    } catch (err) {
+      setError(serverMessage(err) || 'Two-factor authentication was not turned on.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const submitDisable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsBusy(true);
+    setError('');
+    try {
+      await api.post('/users/me/2fa/disable', { password, code });
+      toast.success('Two-factor authentication is off');
+      reset();
+      onChanged();
+    } catch (err) {
+      setError(serverMessage(err) || 'Two-factor authentication is still on.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const finishCodes = () => {
+    setBackupCodes([]);
+    setStep('idle');
+    toast.success('Two-factor authentication is on', 'You\'ll be asked for a code when you sign in.');
+  };
+
+  const status = enabled
+    ? `On. ${overview?.backup_codes_remaining ?? 0} backup ${overview?.backup_codes_remaining === 1 ? 'code' : 'codes'} left.`
+    : 'Requires an authentication app confirmation on sign in';
+
+  return (
+    <section className={cardClass} aria-labelledby="security-mfa">
+      <div className="flex w-full items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <h3 id="security-mfa" className={headingClass}>Multi-Factor Authentication (2FA)</h3>
+          <p className={descriptionClass}>{status}</p>
+        </div>
+        <Toggle
+          checked={enabled || step === 'codes'}
+          disabled={!overview || isBusy || step !== 'idle'}
+          label="Multi-factor authentication"
+          onClick={handleToggle}
+        />
+      </div>
+
+      {step === 'setup' && setup && (
+        <form onSubmit={submitEnable} className="flex w-full flex-col gap-3" aria-label="Set up two-factor authentication">
+          <p className={descriptionClass}>
+            1. Scan this QR code with an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password.
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={setup.qr_code} alt="QR code for your authenticator app" width={160} height={160} className="rounded-md border border-stone bg-white p-1" />
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className={descriptionClass}>Can&apos;t scan it? Enter this key instead:</p>
+              <code className="break-all rounded bg-stone/30 px-2 py-1 font-mono text-[12px] text-ink" aria-label="Setup key">
+                {setup.secret.match(/.{1,4}/g)?.join(' ')}
+              </code>
+            </div>
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className={descriptionClass}>2. Enter the 6-digit code from the app</span>
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              className={codeFieldClass}
+            />
+          </label>
+          {error && (
+            <p role="alert" className="font-body text-[12px] text-[rgba(246,76,76,0.9)]">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button type="submit" disabled={isBusy || code.length !== 6} className={primaryButtonClass}>
+              {isBusy ? 'Checking…' : 'Turn On'}
+            </button>
+            <button type="button" onClick={reset} className={secondaryButtonClass}>Cancel</button>
+          </div>
+        </form>
+      )}
+
+      {step === 'codes' && <BackupCodes codes={backupCodes} onDone={finishCodes} />}
+
+      {step === 'disable' && (
+        <form onSubmit={submitDisable} className="flex w-full flex-col gap-2" aria-label="Turn off two-factor authentication">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <label className="flex flex-1 flex-col gap-1">
+              <span className={descriptionClass}>Password</span>
+              <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={fieldClass} />
+            </label>
+            <label className="flex flex-1 flex-col gap-1">
+              <span className={descriptionClass}>Authenticator or backup code</span>
+              <input autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} className={fieldClass} />
+            </label>
+          </div>
+          {error && (
+            <p role="alert" className="font-body text-[12px] text-[rgba(246,76,76,0.9)]">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button type="submit" disabled={isBusy} className={primaryButtonClass}>
+              {isBusy ? 'Turning off…' : 'Turn Off 2FA'}
+            </button>
+            <button type="button" onClick={reset} className={secondaryButtonClass}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 
@@ -244,13 +481,7 @@ export function SecuritySettings() {
         </section>
 
         {/* Multi-Factor Authentication */}
-        <section className="flex w-full items-center gap-2.5 rounded-xl border border-stone/50 bg-white p-3" aria-labelledby="security-mfa">
-          <div className="flex min-w-0 flex-1 flex-col gap-3">
-            <h3 id="security-mfa" className={headingClass}>Multi-Factor Authentication (2FA)</h3>
-            <p className={descriptionClass}>Requires an authentication app confirmation on sign in</p>
-          </div>
-          <Toggle checked={false} disabled label="Multi-factor authentication" title="Two-factor authentication is not available yet" />
-        </section>
+        <TwoFactorCard overview={overview} onChanged={loadOverview} />
 
         {/* Passkeys */}
         <section className={cardClass} aria-labelledby="security-passkeys">

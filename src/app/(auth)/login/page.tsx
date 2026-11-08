@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { authApi } from '@/lib/auth';
+import { authApi, isTwoFactorChallenge } from '@/lib/auth';
 import { AxiosError } from 'axios';
 import { Layers, X } from 'lucide-react';
 import { useTheme } from 'next-themes';
@@ -129,6 +129,75 @@ function TabBtn({
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────────
+type SignedInUser = { roles?: string[]; theme_preference?: string };
+
+function TwoFactorPrompt({
+  challengeToken,
+  onCancel,
+  onSuccess,
+}: {
+  challengeToken: string;
+  onCancel: () => void;
+  onSuccess: (user: SignedInUser) => void;
+}) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [isBusy, setIsBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsBusy(true);
+    setError('');
+    try {
+      const res = await authApi.verifyTwoFactor({ challenge_token: challengeToken, code });
+      onSuccess(res.data.user as unknown as SignedInUser);
+    } catch (err) {
+      const data = (err as AxiosError<{ message?: string; error?: string }>).response?.data;
+      if (data?.error === 'TWO_FACTOR_CHALLENGE_EXPIRED') {
+        setError('This sign-in attempt expired. Close this and enter your password again.');
+      } else {
+        setError(data?.message || 'That code is not valid. Try again.');
+      }
+      setCode('');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="two-factor-title">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-stone/50 bg-white p-6 shadow-2xl dark:border-stone/20 dark:bg-ink-2">
+        <h2 id="two-factor-title" className="font-display text-2xl text-ink dark:text-off-white">Two-factor authentication</h2>
+        <p className="mt-2 font-body text-sm text-ink-4 dark:text-off-white/70">
+          Enter the 6-digit code from your authenticator app, or one of your backup codes.
+        </p>
+        <input
+          autoFocus
+          autoComplete="one-time-code"
+          aria-label="Authentication code"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          className="input-field mt-4 w-full font-mono tracking-[0.2em]"
+          placeholder="123456"
+        />
+        {error && (
+          <p role="alert" className="mt-2 font-body text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+        <div className="mt-5 flex gap-2">
+          <button type="submit" disabled={isBusy || !code.trim()} className="btn-primary flex-1 disabled:opacity-60">
+            {isBusy ? 'Verifying…' : 'Verify'}
+          </button>
+          <button type="button" onClick={onCancel} className="btn-ghost">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -159,6 +228,9 @@ function LoginForm() {
   const [partnerState, setPartnerState] = useState<PartnerState>('default');
   const [partnerWrongTab, setPartnerWrongTab] = useState<string | null>(null);
 
+  // Set when the password was right but the account needs a 2FA code
+  const [twoFactor, setTwoFactor] = useState<{ challengeToken: string; fallbackRole: string } | null>(null);
+
   // Forms
   const {
     register: regStaff,
@@ -185,6 +257,10 @@ function LoginForm() {
     setStaffWrongTab(null);
     try {
       const res = await authApi.login({ email: data.email, password: data.password, login_context: 'internal' });
+      if (isTwoFactorChallenge(res)) {
+        setTwoFactor({ challengeToken: res.data.challenge_token, fallbackRole: 'staff' });
+        return;
+      }
       // authApi.login returns { success, message, data: { user, accessToken } }
       const user = (res as any)?.data?.user;
       if (user?.theme_preference) {
@@ -216,6 +292,10 @@ function LoginForm() {
     setClientWrongTab(null);
     try {
       const res = await authApi.login({ email: data.email, password: data.password, login_context: 'client' });
+      if (isTwoFactorChallenge(res)) {
+        setTwoFactor({ challengeToken: res.data.challenge_token, fallbackRole: 'client' });
+        return;
+      }
       const user = (res as any)?.data?.user;
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
@@ -245,6 +325,10 @@ function LoginForm() {
     try {
       // Partners authenticate with email + passkey (passkey treated as password for now)
       const res = await authApi.login({ email: data.email, password: data.passkey, login_context: 'partner' });
+      if (isTwoFactorChallenge(res)) {
+        setTwoFactor({ challengeToken: res.data.challenge_token, fallbackRole: 'partner' });
+        return;
+      }
       const user = (res as any)?.data?.user;
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
@@ -296,6 +380,17 @@ function LoginForm() {
 
   return (
     <div className="flex w-full min-h-screen bg-off-white dark:bg-ink">
+      {twoFactor && (
+        <TwoFactorPrompt
+          challengeToken={twoFactor.challengeToken}
+          onCancel={() => setTwoFactor(null)}
+          onSuccess={(user) => {
+            setTwoFactor(null);
+            if (user?.theme_preference) setTheme(user.theme_preference);
+            routeByRole(user?.roles?.[0] || twoFactor.fallbackRole);
+          }}
+        />
+      )}
       {/* ── Left Brand Panel ─────────────────────────────────────────────────── */}
       <div className="hidden lg:flex w-[45%] bg-slate-dark text-white p-12 flex-col justify-between">
         <div className="flex flex-col gap-6 mt-12">
