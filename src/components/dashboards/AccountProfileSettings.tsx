@@ -18,7 +18,7 @@ interface ProfileForm {
   timezone: string;
 }
 
-const labelClass = 'font-display text-[14px] leading-[1.55] tracking-[0.56px] uppercase text-ink';
+const labelClass = 'font-display text-[14px] leading-[1.55] tracking-[0.56px] uppercase text-ink dark:text-off-white';
 const inputClass =
   'h-10 w-full rounded-lg border border-stone bg-white px-3 font-body text-[16px] leading-6 text-[#6B7477] outline-none transition-colors focus:border-slate disabled:cursor-not-allowed';
 
