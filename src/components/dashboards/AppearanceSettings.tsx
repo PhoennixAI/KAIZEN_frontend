@@ -175,7 +175,7 @@ export function AppearanceSettings() {
           <div className="flex w-full flex-col gap-3 rounded-xl border border-stone/50 bg-white p-3 dark:bg-ink-2" aria-label="Live preview">
             <div className="flex w-full items-center gap-3">
               <p className="flex-1 font-display font-bold text-[16px] leading-6 text-ink dark:text-off-white">Sprint 14 Mobile Navigation &amp; Agent Terminal</p>
-              <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-stone/50 px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#6B7477] dark:bg-stone/20 dark:text-stone">
+              <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-stone/50 px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#6B7477] dark:bg-stone/20 dark:text-off-white">
                 In Progress
               </span>
             </div>
@@ -186,8 +186,8 @@ export function AppearanceSettings() {
             <div className="flex w-full gap-3">
               {[
                 { label: 'Task Score', value: '18 / 24', color: 'text-ink-2 dark:text-off-white' },
-                { label: 'Velocity', value: '+14% Target', color: 'text-[#47B881]' },
-                { label: 'Authority', value: '82% Autonomous', color: 'text-[#ABA944]' },
+                { label: 'Velocity', value: '+14% Target', color: 'text-[#47B881] dark:text-[#86E0B4]' },
+                { label: 'Authority', value: '82% Autonomous', color: 'text-[#ABA944] dark:text-[#D4D27A]' },
               ].map((metric) => (
                 <div key={metric.label} className="flex min-w-0 flex-1 flex-col gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body dark:border-stone/30 dark:bg-stone/10">
                   <p className="text-[10px] leading-[19.2px] text-[#A0A9AB] dark:text-[#C9CFD1]">{metric.label}</p>

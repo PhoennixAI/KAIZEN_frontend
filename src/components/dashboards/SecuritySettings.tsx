@@ -92,10 +92,10 @@ export const nextPolicyRoll = (keys: ApiKey[]) =>
     .map((k) => k.expires_at)
     .sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0] ?? null;
 
-const cardClass = 'flex w-full flex-col gap-2.5 rounded-xl border border-stone/50 bg-white p-3';
-const headingClass = 'font-display font-bold text-[16px] leading-6 text-ink';
-const descriptionClass = 'font-body text-[12px] leading-4 text-[#6B7477]';
-const rowClass = 'flex w-full items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2';
+const cardClass = 'flex w-full flex-col gap-2.5 rounded-xl border border-stone/50 bg-white p-3 dark:border-stone/30 dark:bg-ink-2';
+const headingClass = 'font-display font-bold text-[16px] leading-6 text-ink dark:text-off-white';
+const descriptionClass = 'font-body text-[12px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]';
+const rowClass = 'flex w-full items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 dark:border-stone/30 dark:bg-stone/10';
 const smallButtonClass =
   'flex h-5 shrink-0 items-center justify-center gap-[3.981px] rounded-[4.977px] bg-fog px-[6.908px] font-mono text-[6.47px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:opacity-60';
 const fieldClass =
@@ -178,7 +178,7 @@ function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel
           <input type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={fieldClass} />
         </label>
       </div>
-      <p className="font-body text-[11px] leading-4 text-[#6B7477]">
+      <p className="font-body text-[11px] leading-4 text-[#6B7477] dark:text-[#C9CFD1]">
         At least 8 characters, with an uppercase letter and a number. Other devices will be signed out.
       </p>
       {error && (
@@ -197,7 +197,7 @@ function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel
         <button
           type="button"
           onClick={onCancel}
-          className="h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog"
+          className="h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10"
         >
           Cancel
         </button>
@@ -784,7 +784,7 @@ export function SecuritySettings() {
 
       {loadFailed && (
         <div role="alert" className="flex max-w-[800px] items-center justify-between gap-3 rounded-lg border border-[rgba(246,76,76,0.4)] bg-[rgba(246,76,76,0.06)] px-4 py-3">
-          <p className="font-body text-[14px] text-ink">We couldn&apos;t load your security settings.</p>
+          <p className="font-body text-[14px] text-ink dark:text-off-white">We couldn&apos;t load your security settings.</p>
           <button
             type="button"
             onClick={loadOverview}
@@ -802,7 +802,7 @@ export function SecuritySettings() {
             <div className="flex w-full items-center gap-3">
               <h3 id="security-password" className={`flex-1 ${headingClass}`}>Master Password</h3>
               {overview?.has_password && (
-                <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-[rgba(171,169,68,0.3)] px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#ABA944]">
+                <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-[rgba(171,169,68,0.3)] px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#ABA944] dark:bg-[rgba(171,169,68,0.2)] dark:text-[#D4D27A]">
                   {daysAgoLabel(overview.password_changed_at)}
                 </span>
               )}
@@ -811,20 +811,20 @@ export function SecuritySettings() {
               <ChangePasswordForm onDone={handlePasswordChanged} onCancel={() => setIsChangingPassword(false)} />
             ) : (
               <div className="flex w-full items-center gap-3">
-                <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body leading-[19.2px]">
-                  <p className="min-w-0 flex-1 truncate text-[12.8px] text-[#A0A9AB]" aria-label="Password hidden">
+                <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body leading-[19.2px] dark:border-stone/30 dark:bg-stone/10">
+                  <p className="min-w-0 flex-1 truncate text-[12.8px] text-[#A0A9AB] dark:text-[#C9CFD1]" aria-label="Password hidden">
                     {overview?.has_password === false ? 'No password set' : 'xxxxxxxxxxxxxxxxxxxxx'}
                   </p>
-                  <p className="shrink-0 text-[6.4px] text-ink-2">Stored as a bcrypt hash</p>
+                  <p className="shrink-0 text-[6.4px] text-ink-2 dark:text-[#C9CFD1]">Stored as a bcrypt hash</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsChangingPassword(true)}
                   disabled={!overview?.has_password}
-                  className="flex shrink-0 items-center justify-center gap-[5.91px] rounded-[7.387px] border-[0.855px] border-fog px-[13.297px] py-[8.865px] font-mono text-[9.604px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex shrink-0 items-center justify-center gap-[5.91px] rounded-[7.387px] border-[0.855px] border-fog px-[13.297px] py-[8.865px] font-mono text-[9.604px] font-medium text-ink-2 transition-colors hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} />
+                  <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} className="dark:invert" />
                   Change
                 </button>
               </div>
@@ -843,7 +843,7 @@ export function SecuritySettings() {
           <h3 id="security-sessions" className={`w-full ${headingClass}`}>Active Sessions</h3>
           {overview?.sessions.length === 0 && (
             <div className={rowClass}>
-              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No other active sessions</p>
+              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB] dark:text-[#C9CFD1]">No other active sessions</p>
             </div>
           )}
           {overview?.sessions.map((session) => (
@@ -857,27 +857,27 @@ export function SecuritySettings() {
                 className="shrink-0"
               />
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 font-body">
-                <p className="text-[12.8px] leading-[19.2px] text-[#6B7477]">
+                <p className="text-[12.8px] leading-[19.2px] text-[#6B7477] dark:text-off-white">
                   {session.device} - {session.os}
                 </p>
-                <p className="text-[8px] leading-3 text-[#A0A9AB]">
+                <p className="text-[8px] leading-3 text-[#A0A9AB] dark:text-[#C9CFD1]">
                   {session.is_current
                     ? `Current Session - ${session.browser}`
                     : [session.browser, session.ip_address, timeAgo(session.last_seen_at)].filter(Boolean).join(' - ')}
                 </p>
               </div>
               {session.is_current ? (
-                <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944]">Online</p>
+                <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944] dark:text-[#D4D27A]">Online</p>
               ) : (
                 <button
                   type="button"
                   onClick={() => handleSignOut(session)}
                   disabled={revokingId === session.id}
                   aria-label={`Sign out ${session.device} - ${session.os}`}
-                  className="flex shrink-0 items-center justify-center gap-[3.725px] rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:opacity-60"
+                  className="flex shrink-0 items-center justify-center gap-[3.725px] rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10 disabled:opacity-60"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/icons/settings/logout-03.svg" alt="" width={6.98} height={6.98} />
+                  <img src="/icons/settings/logout-03.svg" alt="" width={6.98} height={6.98} className="dark:invert" />
                   {revokingId === session.id ? 'Signing Out…' : 'Sign Out'}
                 </button>
               )}

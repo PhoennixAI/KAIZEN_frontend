@@ -241,7 +241,7 @@ export function AdminPoliciesDashboard() {
           <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
             <button
               onClick={handleCreateCategory}
-              className="px-3 py-1.5 rounded-lg text-[10px] font-mono uppercase tracking-wider shrink-0 transition-colors bg-fog dark:bg-slate-dark text-ink hover:bg-stone/20 dark:hover:bg-stone/5 flex items-center gap-1 border border-stone/20"
+              className="px-3 py-1.5 rounded-lg text-[10px] font-mono uppercase tracking-wider shrink-0 transition-colors bg-fog dark:bg-slate-dark text-ink dark:text-off-white hover:bg-stone/20 dark:hover:bg-stone/5 flex items-center gap-1 border border-stone/20"
               title="Add a new policy category"
             >
               <Plus className="w-3 h-3" /> CATEGORY
