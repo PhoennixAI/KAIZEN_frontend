@@ -130,7 +130,7 @@ function TabBtn({
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────────
-type SignedInUser = { roles?: string[]; theme_preference?: string };
+type SignedInUser = { roles?: string[]; theme_preference?: string; accent_color?: string; text_size?: string; density?: string };
 
 function TwoFactorPrompt({
   challengeToken,
@@ -412,6 +412,7 @@ function LoginForm() {
           onSuccess={(user) => {
             setTwoFactor(null);
             if (user?.theme_preference) setTheme(user.theme_preference);
+            adoptServerAppearance(user, { force: true });
             routeByRole(user?.roles?.[0] || twoFactor.fallbackRole);
           }}
         />

@@ -209,7 +209,7 @@ function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel
 const codeFieldClass = `${fieldClass} max-w-[180px] font-mono tracking-[0.2em]`;
 const primaryButtonClass =
   'h-8 rounded-[6.4px] bg-slate px-3 font-mono text-[12px] font-medium text-white transition-colors hover:bg-slate-dark disabled:opacity-60';
-const secondaryButtonClass = 'h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog';
+const secondaryButtonClass = 'h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10';
 // Same look as the Sign Out button on session rows
 const rowButtonClass =
   'flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:opacity-60';
@@ -242,7 +242,7 @@ function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void })
       <p className={descriptionClass}>
         Save these backup codes somewhere safe. Each one signs you in once if you lose your phone. They won&apos;t be shown again.
       </p>
-      <ul className="grid grid-cols-2 gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-3 font-mono text-[12px] text-ink sm:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-3 font-mono text-[12px] text-ink sm:grid-cols-5 dark:border-stone/30 dark:bg-stone/10 dark:text-off-white">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
@@ -364,7 +364,7 @@ function TwoFactorCard({ overview, onChanged }: { overview: SecurityOverview | n
             <img src={setup.qr_code} alt="QR code for your authenticator app" width={160} height={160} className="rounded-md border border-stone bg-white p-1" />
             <div className="flex min-w-0 flex-col gap-1">
               <p className={descriptionClass}>Can&apos;t scan it? Enter this key instead:</p>
-              <code className="break-all rounded bg-stone/30 px-2 py-1 font-mono text-[12px] text-ink" aria-label="Setup key">
+              <code className="break-all rounded bg-stone/30 px-2 py-1 font-mono text-[12px] text-ink dark:bg-stone/10 dark:text-off-white" aria-label="Setup key">
                 {setup.secret.match(/.{1,4}/g)?.join(' ')}
               </code>
             </div>
