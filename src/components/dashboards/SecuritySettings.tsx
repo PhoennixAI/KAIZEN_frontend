@@ -212,7 +212,7 @@ const primaryButtonClass =
 const secondaryButtonClass = 'h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10';
 // Same look as the Sign Out button on session rows
 const rowButtonClass =
-  'flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:opacity-60';
+  'flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:opacity-60 dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10';
 
 type TwoFactorStep = 'idle' | 'setup' | 'codes' | 'disable';
 
@@ -614,27 +614,27 @@ function ApiKeysCard({ apiKeys, onChanged }: { apiKeys: ApiKey[] | undefined; on
       </div>
       <div className={`${rowClass} text-center font-mono text-[7px] font-medium`}>
         <p className="flex-1">
-          <span className="text-[#BABABA]">Active Secrets:</span>{' '}
-          <span className="text-[#6B7477]" data-testid="api-keys-active">
+          <span className="text-[#BABABA] dark:text-caption-dark">Active Secrets:</span>{' '}
+          <span className="text-[#6B7477] dark:text-off-white" data-testid="api-keys-active">
             {apiKeys ? `${activeCount} ${activeCount === 1 ? 'Token' : 'Tokens'}` : '—'}
           </span>
         </p>
         <p className="flex-1">
-          <span className="text-[#BABABA]">Next Policy Roll:</span>{' '}
-          <span className="text-[#6B7477]" data-testid="api-keys-next-roll">{nextRoll ? inDaysLabel(nextRoll) : '—'}</span>
+          <span className="text-[#BABABA] dark:text-caption-dark">Next Policy Roll:</span>{' '}
+          <span className="text-[#6B7477] dark:text-off-white" data-testid="api-keys-next-roll">{nextRoll ? inDaysLabel(nextRoll) : '—'}</span>
         </p>
         <p className="flex-1">
-          <span className="text-[#BABABA]">Zero - </span>
-          <span className="text-[#ABA944]">Downtime</span>
+          <span className="text-[#BABABA] dark:text-caption-dark">Zero - </span>
+          <span className="text-[#ABA944] dark:text-olive-bright">Downtime</span>
         </p>
       </div>
 
       {revealed && (
         <div role="status" className="flex w-full flex-col gap-2 rounded-[6.4px] border-[0.8px] border-[#ABA944]/60 bg-[#ABA944]/10 p-3" aria-label="New API key">
-          <p className="font-body text-[12px] leading-4 text-ink">
+          <p className="font-body text-[12px] leading-4 text-ink dark:text-off-white">
             <strong>{revealed.name}</strong>: copy this key now. It won&apos;t be shown again.
           </p>
-          <code className="break-all rounded bg-white px-2 py-1 font-mono text-[12px] text-ink" data-testid="api-key-secret">
+          <code className="break-all rounded bg-white px-2 py-1 font-mono text-[12px] text-ink dark:bg-ink dark:text-off-white" data-testid="api-key-secret">
             {revealed.key}
           </code>
           {revealed.previousExpiresAt && (
@@ -673,18 +673,18 @@ function ApiKeysCard({ apiKeys, onChanged }: { apiKeys: ApiKey[] | undefined; on
 
           {apiKeys?.length === 0 && (
             <div className={`${rowClass} h-8`}>
-              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No API keys yet</p>
+              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB] dark:text-caption-dark">No API keys yet</p>
             </div>
           )}
           {apiKeys?.map((apiKey) => (
             <div key={apiKey.id} className={rowClass} data-testid="api-key-row">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
+              <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} className="shrink-0 dark:invert" />
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 font-body">
-                <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477]">
-                  {apiKey.name} <span className="font-mono text-[10px] text-[#A0A9AB]">{apiKey.key_prefix}…</span>
+                <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477] dark:text-off-white">
+                  {apiKey.name} <span className="font-mono text-[10px] text-[#A0A9AB] dark:text-caption-dark">{apiKey.key_prefix}…</span>
                 </p>
-                <p className="text-[8px] leading-3 text-[#A0A9AB]">{keyStatus(apiKey)}</p>
+                <p className="text-[8px] leading-3 text-[#A0A9AB] dark:text-caption-dark">{keyStatus(apiKey)}</p>
               </div>
               {confirmingId === apiKey.id ? (
                 <>
@@ -718,7 +718,7 @@ function ApiKeysCard({ apiKeys, onChanged }: { apiKeys: ApiKey[] | undefined; on
                     type="button"
                     onClick={() => setConfirmingId(apiKey.id)}
                     aria-label={`Revoke ${apiKey.name}`}
-                    className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)]"
+                    className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)] dark:text-danger-bright"
                   >
                     Revoke
                   </button>
