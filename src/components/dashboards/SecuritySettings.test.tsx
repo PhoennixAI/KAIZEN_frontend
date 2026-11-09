@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { SecuritySettings, daysAgoLabel, timeAgo } from './SecuritySettings';
+import { SecuritySettings, daysAgoLabel, hoursLeftLabel, inDaysLabel, nextPolicyRoll, timeAgo, type ApiKey } from './SecuritySettings';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -16,12 +16,27 @@ const overview = {
   two_factor_enabled: false,
   backup_codes_remaining: 0,
   passkeys: [] as { id: string; name: string; created_at: string; last_used_at: string | null }[],
+  api_keys: [] as ApiKey[],
   password_changed_at: new Date(NOW - 42 * 24 * 60 * 60 * 1000).toISOString(),
   sessions: [
     { id: 's1', device: 'Mac', os: 'macOS', browser: 'Chrome 128', type: 'desktop', ip_address: '127.0.0.1', last_seen_at: new Date().toISOString(), is_current: true },
     { id: 's2', device: 'iPhone', os: 'iOS 18', browser: 'Safari 18', type: 'mobile', ip_address: '10.0.0.2', last_seen_at: new Date(Date.now() - 2 * 3600000).toISOString(), is_current: false },
   ],
 };
+
+const DAY = 24 * 60 * 60 * 1000;
+const apiKey = (overrides: Partial<ApiKey> = {}): ApiKey => ({
+  id: 'k1',
+  name: 'CI pipeline',
+  key_prefix: 'kz_AbCd1234',
+  created_at: new Date(Date.now() - DAY).toISOString(),
+  expires_at: new Date(Date.now() + 48.5 * DAY).toISOString(),
+  last_used_at: null,
+  rotating: false,
+  ...overrides,
+});
+const withKeys = (keys: ApiKey[]) => api.get.mockResolvedValue({ data: { data: { ...overview, api_keys: keys } } });
+const SECRET = `kz_${'x'.repeat(43)}`;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -34,6 +49,24 @@ describe('labels', () => {
     expect(daysAgoLabel(new Date(NOW).toISOString(), NOW)).toBe('Last updated today');
     expect(timeAgo(new Date(NOW - 2 * 3600000).toISOString(), NOW)).toBe('2hrs Ago');
     expect(timeAgo(new Date(NOW - 30 * 1000).toISOString(), NOW)).toBe('Just now');
+  });
+
+  it('formats API key roll dates and grace windows', () => {
+    expect(inDaysLabel(new Date(NOW + 48.5 * DAY).toISOString(), NOW)).toBe('In 48 days');
+    expect(inDaysLabel(new Date(NOW + 1.2 * DAY).toISOString(), NOW)).toBe('In 1 day');
+    expect(inDaysLabel(new Date(NOW + 3600000).toISOString(), NOW)).toBe('Today');
+    expect(hoursLeftLabel(new Date(NOW + 23.5 * 3600000).toISOString(), NOW)).toBe('24 hrs');
+    expect(hoursLeftLabel(new Date(NOW + 60000).toISOString(), NOW)).toBe('1 hr');
+  });
+
+  it('takes the next policy roll from keys that are not already rotating out', () => {
+    const keys = [
+      apiKey({ id: 'a', expires_at: new Date(NOW + 80 * DAY).toISOString() }),
+      apiKey({ id: 'b', expires_at: new Date(NOW + 20 * DAY).toISOString() }),
+      apiKey({ id: 'c', expires_at: new Date(NOW + DAY).toISOString(), rotating: true }),
+    ];
+    expect(nextPolicyRoll(keys)).toBe(keys[1].expires_at);
+    expect(nextPolicyRoll([])).toBeNull();
   });
 });
 
@@ -91,13 +124,13 @@ describe('SecuritySettings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Current password is incorrect.');
   });
 
-  it('shows API keys as not yet available', async () => {
+  it('enables every card once loaded', async () => {
     render(<SecuritySettings />);
     await screen.findAllByTestId('session-row');
     expect(screen.getByRole('switch', { name: 'Multi-factor authentication' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Add Passkey' })).toBeEnabled();
     expect(screen.getByText('No passkeys registered')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Manage Keys' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Manage Keys' })).toBeEnabled();
   });
 
   it('offers a retry when loading fails', async () => {
@@ -214,5 +247,76 @@ describe('SecuritySettings', () => {
       expect(screen.getByText('This browser does not support passkeys.')).toBeInTheDocument();
       webauthn.browserSupportsWebAuthn.mockReturnValue(true);
     });
+  });
+});
+
+describe('API keys', () => {
+  it('shows active secrets and the next policy roll on the card', async () => {
+    withKeys([apiKey(), apiKey({ id: 'k2', name: 'MCP server', expires_at: new Date(Date.now() + 80 * DAY).toISOString() })]);
+    render(<SecuritySettings />);
+    await waitFor(() => expect(screen.getByTestId('api-keys-active')).toHaveTextContent('2 Tokens'));
+    expect(screen.getByTestId('api-keys-next-roll')).toHaveTextContent('In 48 days');
+  });
+
+  it('creates a key and shows it once', async () => {
+    render(<SecuritySettings />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage Keys' }));
+    expect(screen.getByText('No API keys yet')).toBeInTheDocument();
+
+    api.post.mockResolvedValue({ data: { data: { key: SECRET, api_key: apiKey() } } });
+    await userEvent.type(screen.getByLabelText('Key name'), 'CI pipeline');
+    await userEvent.click(screen.getByRole('button', { name: 'Create Key' }));
+    expect(api.post).toHaveBeenCalledWith('/users/me/api-keys', { name: 'CI pipeline' });
+    expect(await screen.findByTestId('api-key-secret')).toHaveTextContent(SECRET);
+    expect(api.get).toHaveBeenCalledTimes(2);
+
+    await userEvent.click(screen.getByRole('button', { name: "I've saved it" }));
+    expect(screen.queryByTestId('api-key-secret')).not.toBeInTheDocument();
+  });
+
+  it('rotates a key and explains the grace window', async () => {
+    withKeys([apiKey()]);
+    const graceEnds = new Date(Date.now() + DAY).toISOString();
+    api.post.mockResolvedValue({ data: { data: { key: SECRET, api_key: apiKey({ id: 'k2' }), previous: apiKey({ rotating: true, expires_at: graceEnds }) } } });
+    render(<SecuritySettings />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage Keys' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Rotate CI pipeline' }));
+    expect(api.post).toHaveBeenCalledWith('/users/me/api-keys/k1/rotate');
+    expect(await screen.findByTestId('api-key-secret')).toHaveTextContent(SECRET);
+    expect(screen.getByText(/The old key keeps working until/)).toBeInTheDocument();
+  });
+
+  it('shows a rotating key as on its way out, without a second rotate', async () => {
+    withKeys([apiKey({ rotating: true, expires_at: new Date(Date.now() + 5 * 3600000).toISOString() })]);
+    render(<SecuritySettings />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage Keys' }));
+    expect(screen.getByText('Rotating out: stops working in 5 hrs')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rotate CI pipeline' })).not.toBeInTheDocument();
+  });
+
+  it('asks for confirmation before revoking', async () => {
+    withKeys([apiKey()]);
+    api.delete.mockResolvedValue({ data: { success: true } });
+    render(<SecuritySettings />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage Keys' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke CI pipeline' }));
+    expect(api.delete).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.getByRole('button', { name: 'Revoke CI pipeline' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke CI pipeline' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm revoking CI pipeline' }));
+    expect(api.delete).toHaveBeenCalledWith('/users/me/api-keys/k1');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('API key revoked', 'CI pipeline no longer works.'));
+  });
+
+  it('shows the server message when a key cannot be created', async () => {
+    api.post.mockRejectedValue({ response: { data: { message: 'You can have up to 10 API keys. Revoke one first.' } } });
+    render(<SecuritySettings />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage Keys' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create Key' }));
+    expect(api.post).toHaveBeenCalledWith('/users/me/api-keys', { name: undefined });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Key not created', 'You can have up to 10 API keys. Revoke one first.'));
   });
 });
