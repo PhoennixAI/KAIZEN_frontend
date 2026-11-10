@@ -16,7 +16,7 @@ import { AppearanceModal } from './AppearanceModal';
 import { ConfirmLogoutModal } from './ConfirmLogoutModal';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { KeyboardShortcutHUD, ShortcutHUDData } from './KeyboardShortcutHUD';
-import { useAccessibility } from '@/lib/useAccessibility';
+import { useAccessibility, useModifierKeyLabel } from '@/lib/useAccessibility';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { IncomingCallModal } from '../video/IncomingCallModal';
 import { VideoRoomModal } from '../video/VideoRoomModal';
@@ -67,6 +67,10 @@ export function DashboardShell({
   const [shortcutHUD, setShortcutHUD] = useState<ShortcutHUDData | null>(null);
   // Settings > Accessibility > Keyboard Shortcuts Badges: the ⌘K hints and the shortcut overlay
   const { shortcut_badges: showShortcutBadges } = useAccessibility();
+  const modKey = useModifierKeyLabel();
+  // "⌘K" on a Mac, "Ctrl+K" elsewhere; empty when the badges are turned off
+  const shortcutHint = (key: string) => (showShortcutBadges ? (modKey === '⌘' ? `⌘${key}` : `Ctrl+${key}`) : '');
+  const withShortcut = (label: string, key: string) => (shortcutHint(key) ? `${label} (${shortcutHint(key)})` : label);
   const hudTimeoutRef = useRef<any>(null);
   const teamTimeout = useRef<any>(null);
   const notifTimeout = useRef<any>(null);
@@ -106,6 +110,7 @@ export function DashboardShell({
   useKeyboardShortcuts({
     onOpenShortcuts: () => setShowShortcutsModal(true),
     onOpenSearch: () => setShowSearchModal(prev => !prev),
+    onToggleSidebar: () => setIsCollapsed(prev => !prev),
     onOpenSettings: () => router.push(role === 'Staff' ? '/dashboard/staff/settings' : '/dashboard/admin/settings'),
     onCloseModals: () => {
       setShowShortcutsModal(false);
@@ -534,7 +539,9 @@ export function DashboardShell({
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
             className="text-white/50 hover:text-white transition-colors border border-white/20 rounded-lg p-1.5 flex items-center justify-center"
-            title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={withShortcut(isCollapsed ? 'Expand sidebar' : 'Collapse sidebar', 'B')}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-keyshortcuts={modKey === '⌘' ? 'Meta+B' : 'Control+B'}
           >
             <ArrowDown01Icon className={`w-4 h-4 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : 'rotate-90'}`} />
           </button>
@@ -545,7 +552,7 @@ export function DashboardShell({
             <div
               onClick={() => setShowSearchModal(true)}
               className="flex justify-center py-2 border border-white/20 rounded-xl text-white/50 hover:text-white cursor-pointer transition-colors"
-              title={showShortcutBadges ? 'Global search (⌘K)' : 'Global search'}
+              title={withShortcut('Global search', 'K')}
             >
               <Search02Icon className="w-4 h-4" />
             </div>
@@ -558,9 +565,18 @@ export function DashboardShell({
               <input
                 type="text"
                 readOnly
-                placeholder={showShortcutBadges ? 'Global search ⌘K' : 'Global search'}
-                className="w-full bg-white/5 text-white/90 placeholder-white/40 text-xs font-mono py-2 pl-9 pr-3 rounded-xl border border-white/20 outline-none focus:border-white/40 transition-colors cursor-pointer"
+                placeholder="Global search"
+                aria-keyshortcuts={modKey === '⌘' ? 'Meta+K' : 'Control+K'}
+                className={`w-full bg-white/5 text-white/90 placeholder-white/40 text-xs font-mono py-2 pl-9 ${showShortcutBadges ? 'pr-[42px]' : 'pr-3'} rounded-xl border border-white/20 outline-none focus:border-white/40 transition-colors cursor-pointer`}
               />
+              {showShortcutBadges && (
+                <kbd
+                  data-testid="search-shortcut-badge"
+                  className="pointer-events-none absolute right-[8px] rounded-md border border-white/20 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/70"
+                >
+                  {modKey === '⌘' ? '⌘ K' : 'Ctrl K'}
+                </kbd>
+              )}
             </div>
           )}
         </div>
@@ -1604,6 +1620,10 @@ export function DashboardShell({
         <KeyboardShortcutsModal
           isOpen={showShortcutsModal}
           onClose={() => setShowShortcutsModal(false)}
+          onToggleSidebar={() => {
+            setShowShortcutsModal(false);
+            setIsCollapsed(prev => !prev);
+          }}
           onOpenSearch={() => {
             setShowShortcutsModal(false);
             setShowSearchModal(true);

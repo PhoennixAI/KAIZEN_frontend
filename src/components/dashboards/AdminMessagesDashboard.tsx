@@ -22,6 +22,7 @@ import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import EmojiPicker, { Theme } from 'emoji-picker-react';
 import { toAssetUrl } from '@/lib/assetUrl';
+import { scrollBehavior } from '@/lib/accessibility';
 
 interface Attachment {
   url: string;
@@ -506,7 +507,7 @@ export function AdminMessagesDashboard({
     setHighlightedMessageId(msgId);
     const elem = document.getElementById(`msg-${msgId}`);
     if (elem) {
-      elem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      elem.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     } else {
       toast.info('Message Loaded', 'Message is at this position.');
     }

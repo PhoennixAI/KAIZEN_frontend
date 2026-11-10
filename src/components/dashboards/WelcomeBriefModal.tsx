@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronUp } from 'lucide-react';
 import { SubTask } from './StaffOnboardingModal';
+import { scrollBehavior } from '@/lib/accessibility';
 
 export type WelcomeBriefSection = 'valerie' | 'values' | 'principles';
 
@@ -58,7 +59,7 @@ export function WelcomeBriefModal({
     if (sec === 'principles') targetRef = principlesRef;
 
     if (targetRef && targetRef.current) {
-      targetRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      targetRef.current.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     }
   };
 

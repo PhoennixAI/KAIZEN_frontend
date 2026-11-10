@@ -21,3 +21,13 @@ const snapshot = () => {
 // The preferences currently in effect. Defaults during server render and hydration.
 export const useAccessibility = (): AccessibilityPrefs =>
   parseAccessibilitySnapshot(useSyncExternalStore(subscribe, snapshot, () => ''));
+
+// ─── Shortcut key labels ─────────────────────────────────────────────────────
+
+const isMacPlatform = () => /Mac|iPod|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+const noSubscribe = () => () => {};
+
+// "⌘" on Apple devices, "Ctrl" elsewhere, for shortcut badges and tooltips.
+// Renders "Ctrl" on the server and during hydration, then the real key.
+export const useModifierKeyLabel = () =>
+  useSyncExternalStore(noSubscribe, () => (isMacPlatform() ? '⌘' : 'Ctrl'), () => 'Ctrl');

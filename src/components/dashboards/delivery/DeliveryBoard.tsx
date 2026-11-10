@@ -34,6 +34,7 @@ import {
   createDeliveryPortfolio,
   createDeliveryLabel,
 } from '@/lib/deliveryApi';
+import { scrollBehavior } from '@/lib/accessibility';
 
 interface DeliveryBoardProps {
   onOpenSprintModal: () => void;
@@ -376,7 +377,7 @@ export function DeliveryBoard({
       const scrollAmount = 340;
       boardScrollRef.current.scrollBy({
         left: direction === 'left' ? -scrollAmount : scrollAmount,
-        behavior: 'smooth',
+        behavior: scrollBehavior(),
       });
     }
   };

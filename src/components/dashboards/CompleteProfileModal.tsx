@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { SubTask } from './StaffOnboardingModal';
+import { scrollBehavior } from '@/lib/accessibility';
 
 export type CompleteProfileSection = 'photo' | 'bio' | 'hours' | 'handle';
 
@@ -79,7 +80,7 @@ export function CompleteProfileModal({
     if (sec === 'handle') targetRef = handleRef;
 
     if (targetRef && targetRef.current) {
-      targetRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      targetRef.current.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     }
   };
 

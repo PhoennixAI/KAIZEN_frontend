@@ -146,3 +146,9 @@ html[data-reduced-motion='on'] *::after {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+/* Loading spinners still turn (slowly): they say "still working", which a frozen icon doesn't */
+html[data-reduced-motion='on'] .animate-spin {
+  animation-duration: 1.5s !important;
+  animation-iteration-count: infinite !important;
+}

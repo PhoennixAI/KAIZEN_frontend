@@ -87,3 +87,15 @@ describe('announce', () => {
     expect(assertive).toHaveTextContent('Failed');
   });
 });
+
+describe('scrollBehavior', () => {
+  it('glides normally and jumps when Reduced Motion is on', async () => {
+    const { scrollBehavior, isReducedMotion } = await import('./accessibility');
+    applyAccessibility(DEFAULT_ACCESSIBILITY);
+    expect(isReducedMotion()).toBe(false);
+    expect(scrollBehavior()).toBe('smooth');
+    applyAccessibility({ ...DEFAULT_ACCESSIBILITY, reduced_motion: true });
+    expect(isReducedMotion()).toBe(true);
+    expect(scrollBehavior()).toBe('auto');
+  });
+});

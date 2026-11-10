@@ -88,6 +88,15 @@ export const parseAccessibilitySnapshot = (value: string): AccessibilityPrefs =>
   });
 };
 
+// ─── Reduced Motion for motion started from code ─────────────────────────────
+
+// CSS stops animations and transitions, but scrolls and timers started from JavaScript need to ask
+export const isReducedMotion = () =>
+  typeof document !== 'undefined' && document.documentElement.dataset.reducedMotion === 'on';
+
+// Use for scrollIntoView / scrollTo: jumps instead of gliding when Reduced Motion is on
+export const scrollBehavior = (): ScrollBehavior => (isReducedMotion() ? 'auto' : 'smooth');
+
 // ─── Screen reader announcements ─────────────────────────────────────────────
 
 const liveRegion = (politeness: 'polite' | 'assertive') => {
