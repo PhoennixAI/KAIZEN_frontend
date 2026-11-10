@@ -30,10 +30,11 @@
   --color-olive-dark: var(--kz-accent-dark, #3E4F55);
   --color-off-white: #F7F6F2;
   --color-fog: #EFF0EA;
-  --color-stone: #D6D5C8;
+  /* stone and ink-4 darken in high contrast (Settings > Accessibility) */
+  --color-stone: var(--kz-stone, #D6D5C8);
   --color-ink: #1F2426;
   --color-ink-2: #3D4447;
-  --color-ink-4: #9BA4A7;
+  --color-ink-4: var(--kz-ink-4, #9BA4A7);
 
   /* Dark-mode text colours, readable on the ink / ink-2 panels */
   --color-caption-dark: #C9CFD1;
@@ -68,6 +69,18 @@
   }
   html[data-density='compact'] {
     --spacing: 0.2rem;
+  }
+  /* Settings > Accessibility, set as data attributes on <html> by src/lib/accessibility.ts */
+  html[data-contrast='high'] {
+    --kz-stone: #8C8B7E;
+    --kz-ink-4: #5E676A;
+  }
+  html.dark[data-contrast='high'] {
+    --kz-stone: #E4E3D8;
+    --kz-ink-4: #C9CFD1;
+  }
+  html[data-contrast='high'] body {
+    font-weight: 500;
   }
   body {
     background-color: var(--bg-main);
@@ -121,4 +134,15 @@
   .badge-invited {
     @apply bg-stone text-ink-4 dark:bg-stone/15 dark:text-caption-dark;
   }
+}
+
+/* Settings > Accessibility > Reduced Motion: stop animations and transitions everywhere.
+   Outside the layers and !important so it beats every utility class. */
+html[data-reduced-motion='on'] *,
+html[data-reduced-motion='on'] *::before,
+html[data-reduced-motion='on'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

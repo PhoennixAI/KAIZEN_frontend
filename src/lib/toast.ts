@@ -1,7 +1,12 @@
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
+import { announce } from './accessibility';
 
 const MySwal = withReactContent(Swal);
+
+// Screen readers hear toasts only when Settings > Accessibility > Screen Reader Live Regions is on.
+// Warnings and confirmations aren't announced: they're dialogs that take focus, so they're read anyway.
+const spoken = (title: string, text?: string) => (text ? `${title}. ${text}` : title);
 
 // Default configuration based on KAIZEN OS theme
 const defaultOptions = {
@@ -17,6 +22,7 @@ const defaultOptions = {
 
 export const toast = {
   success: (title: string, text?: string) => {
+    announce(spoken(title, text));
     return MySwal.fire({
       ...defaultOptions,
       icon: 'success',
@@ -29,6 +35,7 @@ export const toast = {
     });
   },
   error: (title: string, text?: string) => {
+    announce(spoken(title, text), 'assertive');
     return MySwal.fire({
       ...defaultOptions,
       icon: 'error',
@@ -51,6 +58,7 @@ export const toast = {
     });
   },
   info: (title: string, text?: string) => {
+    announce(spoken(title, text));
     return MySwal.fire({
       ...defaultOptions,
       icon: 'info',

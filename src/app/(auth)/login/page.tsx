@@ -10,7 +10,7 @@ import { authApi, isTwoFactorChallenge } from '@/lib/auth';
 import { AxiosError } from 'axios';
 import { Layers, X } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { adoptServerAppearance } from '@/lib/appearance';
+import { adoptServerPreferences } from '@/lib/preferences';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
 // ── Schemas ────────────────────────────────────────────────────────────────────
@@ -130,7 +130,17 @@ function TabBtn({
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────────
-type SignedInUser = { roles?: string[]; theme_preference?: string; accent_color?: string; text_size?: string; density?: string };
+type SignedInUser = {
+  roles?: string[];
+  theme_preference?: string;
+  accent_color?: string;
+  text_size?: string;
+  density?: string;
+  contrast_mode?: string;
+  reduced_motion?: boolean | null;
+  shortcut_badges?: boolean | null;
+  live_regions?: boolean | null;
+};
 
 function TwoFactorPrompt({
   challengeToken,
@@ -238,7 +248,7 @@ function LoginForm() {
       const res = await authApi.passkeyLogin(activeTab);
       const user = res.data.user as unknown as SignedInUser;
       if (user?.theme_preference) setTheme(user.theme_preference);
-      adoptServerAppearance(user, { force: true });
+      adoptServerPreferences(user, { force: true });
       routeByRole(user?.roles?.[0] || (activeTab === 'internal' ? 'staff' : activeTab));
     } catch (err) {
       const name = (err as { name?: string })?.name;
@@ -288,7 +298,7 @@ function LoginForm() {
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
       }
-      if (user) adoptServerAppearance(user, { force: true });
+      if (user) adoptServerPreferences(user, { force: true });
       const roles: string[] = user?.roles ?? [];
       const role = roles[0] || 'staff';
       routeByRole(role);
@@ -323,7 +333,7 @@ function LoginForm() {
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
       }
-      if (user) adoptServerAppearance(user, { force: true });
+      if (user) adoptServerPreferences(user, { force: true });
       const roles = user?.roles || [];
       const role = roles[0] || 'client';
       routeByRole(role);
@@ -357,7 +367,7 @@ function LoginForm() {
       if (user?.theme_preference) {
         setTheme(user.theme_preference);
       }
-      if (user) adoptServerAppearance(user, { force: true });
+      if (user) adoptServerPreferences(user, { force: true });
       const roles = user?.roles || [];
       const role = roles[0] || 'partner';
       routeByRole(role);
@@ -413,7 +423,7 @@ function LoginForm() {
           onSuccess={(user) => {
             setTwoFactor(null);
             if (user?.theme_preference) setTheme(user.theme_preference);
-            adoptServerAppearance(user, { force: true });
+            adoptServerPreferences(user, { force: true });
             routeByRole(user?.roles?.[0] || twoFactor.fallbackRole);
           }}
         />

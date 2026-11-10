@@ -39,6 +39,7 @@ const firaCode = localFont({
 });
 
 import { APPEARANCE_BOOT_SCRIPT } from '@/lib/appearance';
+import { ACCESSIBILITY_BOOT_SCRIPT } from '@/lib/accessibility';
 
 export const metadata: Metadata = {
   title: "KAIZEN OS",
@@ -58,6 +59,7 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: ACCESSIBILITY_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col font-body selection:bg-olive selection:text-white" suppressHydrationWarning>
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem themes={['light', 'dark', 'grey']} storageKey="kaizen-theme">

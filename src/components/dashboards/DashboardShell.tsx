@@ -16,6 +16,7 @@ import { AppearanceModal } from './AppearanceModal';
 import { ConfirmLogoutModal } from './ConfirmLogoutModal';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { KeyboardShortcutHUD, ShortcutHUDData } from './KeyboardShortcutHUD';
+import { useAccessibility } from '@/lib/useAccessibility';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { IncomingCallModal } from '../video/IncomingCallModal';
 import { VideoRoomModal } from '../video/VideoRoomModal';
@@ -64,6 +65,8 @@ export function DashboardShell({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [shortcutHUD, setShortcutHUD] = useState<ShortcutHUDData | null>(null);
+  // Settings > Accessibility > Keyboard Shortcuts Badges: the ⌘K hints and the shortcut overlay
+  const { shortcut_badges: showShortcutBadges } = useAccessibility();
   const hudTimeoutRef = useRef<any>(null);
   const teamTimeout = useRef<any>(null);
   const notifTimeout = useRef<any>(null);
@@ -542,7 +545,7 @@ export function DashboardShell({
             <div
               onClick={() => setShowSearchModal(true)}
               className="flex justify-center py-2 border border-white/20 rounded-xl text-white/50 hover:text-white cursor-pointer transition-colors"
-              title="Global search (⌘K)"
+              title={showShortcutBadges ? 'Global search (⌘K)' : 'Global search'}
             >
               <Search02Icon className="w-4 h-4" />
             </div>
@@ -555,7 +558,7 @@ export function DashboardShell({
               <input
                 type="text"
                 readOnly
-                placeholder="Global search ⌘K"
+                placeholder={showShortcutBadges ? 'Global search ⌘K' : 'Global search'}
                 className="w-full bg-white/5 text-white/90 placeholder-white/40 text-xs font-mono py-2 pl-9 pr-3 rounded-xl border border-white/20 outline-none focus:border-white/40 transition-colors cursor-pointer"
               />
             </div>
@@ -1612,7 +1615,7 @@ export function DashboardShell({
         />
 
         {/* Floating Keyboard Shortcut Flash HUD */}
-        <KeyboardShortcutHUD hud={shortcutHUD} />
+        <KeyboardShortcutHUD hud={showShortcutBadges ? shortcutHUD : null} />
       </div>
     </div>
   );

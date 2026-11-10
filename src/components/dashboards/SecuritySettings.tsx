@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import api from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { Toggle } from '@/components/Toggle';
 
 export interface SecuritySession {
   id: string;
@@ -100,41 +101,6 @@ const smallButtonClass =
   'flex h-5 shrink-0 items-center justify-center gap-[3.981px] rounded-[4.977px] bg-fog px-[6.908px] font-mono text-[6.47px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:opacity-60';
 const fieldClass =
   'h-8 w-full rounded-[6.4px] border-[0.8px] border-stone bg-white px-2 font-body text-[12.8px] text-ink outline-none focus:border-slate';
-
-function Toggle({
-  checked,
-  disabled,
-  label,
-  title,
-  onClick,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  label: string;
-  title?: string;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className={`relative h-[18.235px] w-[30px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-        checked ? 'bg-slate' : 'bg-stone'
-      }`}
-    >
-      <span
-        className={`absolute top-[1.18px] size-[15.88px] rounded-full bg-white shadow-[0_1.76px_4.7px_rgba(0,0,0,0.15)] transition-[left] ${
-          checked ? 'left-[12.94px]' : 'left-[1.18px]'
-        }`}
-      />
-    </button>
-  );
-}
 
 function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const [current, setCurrent] = useState('');

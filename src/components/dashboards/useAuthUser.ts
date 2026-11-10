@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { adoptServerAppearance } from '@/lib/appearance';
+import { adoptServerPreferences } from '@/lib/preferences';
 import { User } from './types';
 import api from '@/lib/api';
 import { toAssetUrl } from '@/lib/assetUrl';
@@ -116,7 +116,7 @@ export function useAuthUser(expectedRole?: string, expectedPermission?: string) 
             if (u.theme_preference && !localStorage.getItem('kaizen-theme')) {
               setTheme(u.theme_preference);
             }
-            adoptServerAppearance(u);
+            adoptServerPreferences(u);
 
             const fullAvatarUrl = toAssetUrl(u.avatar_url);
 
