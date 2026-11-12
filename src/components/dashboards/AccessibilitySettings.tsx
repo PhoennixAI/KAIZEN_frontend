@@ -66,7 +66,7 @@ export function AccessibilitySettings() {
             aria-pressed={highContrast}
             aria-label={`Contrast mode: ${highContrast ? 'High' : 'Standard'}. Switch to ${highContrast ? 'standard' : 'high'} contrast`}
             onClick={() => update('contrast_mode', highContrast ? 'standard' : 'high', highContrast ? 'Standard contrast' : 'High contrast')}
-            className={`flex w-[65.84px] shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] px-[8.382px] py-[5.588px] font-mono text-[6.053px] font-medium transition-colors ${
+            className={`flex min-w-[84px] shrink-0 items-center justify-center rounded-md border px-3 py-1.5 font-mono text-[11px] leading-4 font-medium transition-colors ${
               highContrast
                 ? 'border-slate bg-slate text-white'
                 : 'border-stone/50 bg-stone/50 text-ink-2 hover:bg-stone/70 dark:border-stone/30 dark:bg-stone/20 dark:text-off-white'
