@@ -1,0 +1,3 @@
+setup:
+  - project: kaizen_ai
+    config: develop

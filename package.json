@@ -4,8 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:local": "doppler run -- next dev",
     "build": "next build",
+    "build:local": "doppler run -- next build",
     "start": "next start",
+    "start:local": "doppler run -- next start",
     "lint": "eslint",
     "postinstall": "cp node_modules/pdfjs-dist/build/pdf.worker.min.mjs public/pdf.worker.min.mjs 2>/dev/null || true"
   },
