@@ -81,8 +81,8 @@ const INITIAL_ACTION_QUEUE: ActionQueueItem[] = [
   }
 ];
 
-export function AdminDocumentsDashboard() {
-  const user = useAuthUser('admin');
+function DocumentsHubView({ expectedRole = 'admin' }: { expectedRole?: 'admin' | 'staff' }) {
+  const user = useAuthUser(expectedRole);
   const [filter, setFilter] = useState<'All' | 'Review Due' | 'Follow Up' | 'Commented' | 'Completed' | string>('All');
   const [actionQueue, setActionQueue] = useState<ActionQueueItem[]>(INITIAL_ACTION_QUEUE);
   const [selectedDoc, setSelectedDoc] = useState<ActionQueueItem | null>(null);
@@ -161,6 +161,17 @@ export function AdminDocumentsDashboard() {
   useEffect(() => {
     fetchDocuments();
     fetchIntegrations();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const linkedDocId = params.get('docId');
+      if (linkedDocId) {
+        setReviewFile(null);
+        setReviewExistingDocId(linkedDocId);
+        setReviewIsGoogleDrive(false);
+        setReviewInitialTab('review');
+        setShowReviewPage(true);
+      }
+    }
   }, []);
 
   const openDocViewer = (tab: 'review' | 'esign' | 'tracker') => {
@@ -902,6 +913,11 @@ export function AdminDocumentsDashboard() {
           setShowReviewPage(false);
           setReviewFile(null);
           setReviewExistingDocId(undefined);
+          if (typeof window !== 'undefined' && window.location.search.includes('docId=')) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('docId');
+            window.history.replaceState({}, '', url.pathname + url.search);
+          }
           fetchDocuments();
         }}
         file={reviewFile}
@@ -913,5 +929,19 @@ export function AdminDocumentsDashboard() {
       />
 
     </>
+  );
+}
+
+export function AdminDocumentsDashboard() {
+  return <DocumentsHubView expectedRole="admin" />;
+}
+
+export function StaffDocumentsDashboard() {
+  const user = useAuthUser('staff');
+  if (!user) return <LoadingScreen />;
+  return (
+    <DashboardShell user={user} accentColor="bg-olive/20 text-olive-dark" role="Staff">
+      <DocumentsHubView expectedRole="staff" />
+    </DashboardShell>
   );
 }
