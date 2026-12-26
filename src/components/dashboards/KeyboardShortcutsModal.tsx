@@ -21,7 +21,8 @@ import {
   Calendar,
   Sparkles,
   Layers,
-  ArrowRight
+  ArrowRight,
+  PanelLeft
 } from 'lucide-react';
 
 interface ShortcutItem {
@@ -41,6 +42,7 @@ interface KeyboardShortcutsModalProps {
   onOpenSettings?: () => void;
   onToggleKairos?: () => void;
   onOpenSearch?: () => void;
+  onToggleSidebar?: () => void;
 }
 
 export function KeyboardShortcutsModal({
@@ -48,7 +50,8 @@ export function KeyboardShortcutsModal({
   onClose,
   onOpenSettings,
   onToggleKairos,
-  onOpenSearch
+  onOpenSearch,
+  onToggleSidebar
 }: KeyboardShortcutsModalProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -186,6 +189,24 @@ export function KeyboardShortcutsModal({
 
     // SYSTEM
     {
+      id: 'search',
+      category: 'SYSTEM',
+      title: 'Global Search',
+      icon: Search,
+      keys: ['Ctrl', 'K'],
+      macKeys: ['⌘', 'K'],
+      action: (_r, cb) => cb?.onOpenSearch?.()
+    },
+    {
+      id: 'sidebar',
+      category: 'SYSTEM',
+      title: 'Toggle Sidebar',
+      icon: PanelLeft,
+      keys: ['Ctrl', 'B'],
+      macKeys: ['⌘', 'B'],
+      action: (_r, cb) => cb?.onToggleSidebar?.()
+    },
+    {
       id: 'settings',
       category: 'SYSTEM',
       title: 'Settings',
@@ -228,7 +249,7 @@ export function KeyboardShortcutsModal({
 
   const handleItemClick = (item: ShortcutItem) => {
     onClose();
-    item.action(router, { onOpenSettings, onToggleKairos, onOpenSearch });
+    item.action(router, { onOpenSettings, onToggleKairos, onOpenSearch, onToggleSidebar });
   };
 
   return (

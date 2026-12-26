@@ -30,7 +30,7 @@ interface ChangeAvatarModalProps {
   onAvatarChange: (avatarUrl: string) => void;
 }
 
-const captionText = 'text-[#6B7477] dark:text-[#B8BFC1]';
+const captionText = 'text-[#6B7477] dark:text-caption-dark';
 
 export function ChangeAvatarModal({ isOpen, onClose, name, email, avatarSrc, onAvatarChange }: ChangeAvatarModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);

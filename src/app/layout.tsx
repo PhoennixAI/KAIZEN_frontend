@@ -38,6 +38,9 @@ const firaCode = localFont({
   variable: "--font-mono",
 });
 
+import { APPEARANCE_BOOT_SCRIPT } from '@/lib/appearance';
+import { ACCESSIBILITY_BOOT_SCRIPT } from '@/lib/accessibility';
+
 export const metadata: Metadata = {
   title: "KAIZEN OS",
   description: "Internal Operations & Client Portal",
@@ -54,8 +57,12 @@ export default function RootLayout({
       className={`${agdasima.variable} ${sourceSerif4.variable} ${firaCode.variable} h-full antialiased`}
       suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: ACCESSIBILITY_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col font-body selection:bg-olive selection:text-white" suppressHydrationWarning>
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} themes={['light', 'dark', 'grey']} storageKey="kaizen-theme">
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem themes={['light', 'dark', 'grey']} storageKey="kaizen-theme">
           {children}
         </ThemeProvider>
       </body>

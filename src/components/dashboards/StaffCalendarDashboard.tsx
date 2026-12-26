@@ -26,6 +26,7 @@ import { CalendarEventItem, CalendarItem } from './types';
 import { useVideoStore } from '@/store/videoStore';
 import { toast } from '@/lib/toast';
 import { EventDetailModal } from './EventDetailModal';
+import { scrollBehavior } from '@/lib/accessibility';
 
 const extractVideoRoom = (description?: string) => {
   if (!description) return null;
@@ -214,10 +215,10 @@ export function StaffCalendarDashboard({
   useEffect(() => {
     if (viewMode === 'DAY' && dayScrollRef.current) {
       const row8 = dayScrollRef.current.querySelector('[data-hour="8"]');
-      if (row8) row8.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (row8) row8.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     } else if (viewMode === 'WEEK' && weekScrollRef.current) {
       const row8 = weekScrollRef.current.querySelector('[data-hour="8"]');
-      if (row8) row8.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (row8) row8.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     }
   }, [viewMode, currentDate]);
 

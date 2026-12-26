@@ -1,13 +1,24 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { fetchDeliveryTeamStatus } from '@/lib/deliveryApi';
 import { DeliveryTeamMember, DeliveryActivity } from './types';
 import { Users, Activity } from 'lucide-react';
+import { useStatusAnnouncements } from '@/lib/useStatusAnnouncements';
+
+// AI agents in the team list, e.g. Kairos AI ("Autonomous Agent")
+const isAgent = (m: DeliveryTeamMember) => /agent/i.test(m.role || '') || /\bAI\b/.test(m.name);
 
 export function DeliveryActivityTicker() {
   const [teamMembers, setTeamMembers] = useState<DeliveryTeamMember[]>([]);
   const [activities, setActivities] = useState<DeliveryActivity[]>([]);
+
+  // Screen Reader Live Regions: say when an agent's status changes between polls
+  const agentStatuses = useMemo(
+    () => teamMembers.filter(isAgent).map((m) => ({ id: m.id, name: m.name, status: m.status })),
+    [teamMembers]
+  );
+  useStatusAnnouncements(agentStatuses);
 
   const loadStatus = async () => {
     try {

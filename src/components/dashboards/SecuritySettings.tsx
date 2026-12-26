@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import api from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { Toggle } from '@/components/Toggle';
 
 export interface SecuritySession {
   id: string;
@@ -92,49 +93,14 @@ export const nextPolicyRoll = (keys: ApiKey[]) =>
     .map((k) => k.expires_at)
     .sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0] ?? null;
 
-const cardClass = 'flex w-full flex-col gap-2.5 rounded-xl border border-stone/50 bg-white p-3';
-const headingClass = 'font-display font-bold text-[16px] leading-6 text-ink';
-const descriptionClass = 'font-body text-[12px] leading-4 text-[#6B7477]';
-const rowClass = 'flex w-full items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2';
+const cardClass = 'flex w-full flex-col gap-2.5 rounded-xl border border-stone/50 bg-white p-3 dark:border-stone/30 dark:bg-ink-2';
+const headingClass = 'font-display font-bold text-[16px] leading-6 text-ink dark:text-off-white';
+const descriptionClass = 'font-body text-[12px] leading-4 text-[#6B7477] dark:text-caption-dark';
+const rowClass = 'flex w-full items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 dark:border-stone/30 dark:bg-stone/10';
 const smallButtonClass =
   'flex h-5 shrink-0 items-center justify-center gap-[3.981px] rounded-[4.977px] bg-fog px-[6.908px] font-mono text-[6.47px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:opacity-60';
 const fieldClass =
   'h-8 w-full rounded-[6.4px] border-[0.8px] border-stone bg-white px-2 font-body text-[12.8px] text-ink outline-none focus:border-slate';
-
-function Toggle({
-  checked,
-  disabled,
-  label,
-  title,
-  onClick,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  label: string;
-  title?: string;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className={`relative h-[18.235px] w-[30px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-        checked ? 'bg-slate' : 'bg-stone'
-      }`}
-    >
-      <span
-        className={`absolute top-[1.18px] size-[15.88px] rounded-full bg-white shadow-[0_1.76px_4.7px_rgba(0,0,0,0.15)] transition-[left] ${
-          checked ? 'left-[12.94px]' : 'left-[1.18px]'
-        }`}
-      />
-    </button>
-  );
-}
 
 function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const [current, setCurrent] = useState('');
@@ -178,7 +144,7 @@ function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel
           <input type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={fieldClass} />
         </label>
       </div>
-      <p className="font-body text-[11px] leading-4 text-[#6B7477]">
+      <p className="font-body text-[11px] leading-4 text-[#6B7477] dark:text-caption-dark">
         At least 8 characters, with an uppercase letter and a number. Other devices will be signed out.
       </p>
       {error && (
@@ -197,7 +163,7 @@ function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel
         <button
           type="button"
           onClick={onCancel}
-          className="h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog"
+          className="h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10"
         >
           Cancel
         </button>
@@ -209,10 +175,10 @@ function ChangePasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel
 const codeFieldClass = `${fieldClass} max-w-[180px] font-mono tracking-[0.2em]`;
 const primaryButtonClass =
   'h-8 rounded-[6.4px] bg-slate px-3 font-mono text-[12px] font-medium text-white transition-colors hover:bg-slate-dark disabled:opacity-60';
-const secondaryButtonClass = 'h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog';
+const secondaryButtonClass = 'h-8 rounded-[6.4px] border-[0.855px] border-stone px-3 font-mono text-[12px] font-medium text-ink-2 hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10';
 // Same look as the Sign Out button on session rows
 const rowButtonClass =
-  'flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:opacity-60';
+  'flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:opacity-60 dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10';
 
 type TwoFactorStep = 'idle' | 'setup' | 'codes' | 'disable';
 
@@ -242,7 +208,7 @@ function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void })
       <p className={descriptionClass}>
         Save these backup codes somewhere safe. Each one signs you in once if you lose your phone. They won&apos;t be shown again.
       </p>
-      <ul className="grid grid-cols-2 gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-3 font-mono text-[12px] text-ink sm:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-1 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-3 font-mono text-[12px] text-ink sm:grid-cols-5 dark:border-stone/30 dark:bg-stone/10 dark:text-off-white">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
@@ -364,7 +330,7 @@ function TwoFactorCard({ overview, onChanged }: { overview: SecurityOverview | n
             <img src={setup.qr_code} alt="QR code for your authenticator app" width={160} height={160} className="rounded-md border border-stone bg-white p-1" />
             <div className="flex min-w-0 flex-col gap-1">
               <p className={descriptionClass}>Can&apos;t scan it? Enter this key instead:</p>
-              <code className="break-all rounded bg-stone/30 px-2 py-1 font-mono text-[12px] text-ink" aria-label="Setup key">
+              <code className="break-all rounded bg-stone/30 px-2 py-1 font-mono text-[12px] text-ink dark:bg-stone/10 dark:text-off-white" aria-label="Setup key">
                 {setup.secret.match(/.{1,4}/g)?.join(' ')}
               </code>
             </div>
@@ -487,7 +453,7 @@ function PasskeysCard({ passkeys, onChanged }: { passkeys: Passkey[] | undefined
         <div className={`${rowClass} h-8`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/settings/finger-print.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
-          <p className="min-w-0 flex-1 font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No passkeys registered</p>
+          <p className="min-w-0 flex-1 font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB] dark:text-caption-dark">No passkeys registered</p>
         </div>
       )}
       {passkeys?.map((passkey) => (
@@ -495,18 +461,18 @@ function PasskeysCard({ passkeys, onChanged }: { passkeys: Passkey[] | undefined
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/settings/finger-print.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 font-body">
-            <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477]">{passkey.name}</p>
-            <p className="text-[8px] leading-3 text-[#A0A9AB]">
+            <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477] dark:text-off-white">{passkey.name}</p>
+            <p className="text-[8px] leading-3 text-[#A0A9AB] dark:text-caption-dark">
               {passkey.last_used_at ? `Last used ${timeAgo(passkey.last_used_at).toLowerCase()}` : 'Not used yet'}
             </p>
           </div>
-          <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944]">Active</p>
+          <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944] dark:text-olive-bright">Active</p>
           <button
             type="button"
             onClick={() => removePasskey(passkey)}
             disabled={removingId === passkey.id}
             aria-label={`Remove passkey ${passkey.name}`}
-            className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)] disabled:opacity-60"
+            className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)] disabled:opacity-60 dark:text-danger-bright"
           >
             {removingId === passkey.id ? 'Removing…' : 'Remove'}
           </button>
@@ -614,27 +580,27 @@ function ApiKeysCard({ apiKeys, onChanged }: { apiKeys: ApiKey[] | undefined; on
       </div>
       <div className={`${rowClass} text-center font-mono text-[7px] font-medium`}>
         <p className="flex-1">
-          <span className="text-[#BABABA]">Active Secrets:</span>{' '}
-          <span className="text-[#6B7477]" data-testid="api-keys-active">
+          <span className="text-[#BABABA] dark:text-caption-dark">Active Secrets:</span>{' '}
+          <span className="text-[#6B7477] dark:text-off-white" data-testid="api-keys-active">
             {apiKeys ? `${activeCount} ${activeCount === 1 ? 'Token' : 'Tokens'}` : '—'}
           </span>
         </p>
         <p className="flex-1">
-          <span className="text-[#BABABA]">Next Policy Roll:</span>{' '}
-          <span className="text-[#6B7477]" data-testid="api-keys-next-roll">{nextRoll ? inDaysLabel(nextRoll) : '—'}</span>
+          <span className="text-[#BABABA] dark:text-caption-dark">Next Policy Roll:</span>{' '}
+          <span className="text-[#6B7477] dark:text-off-white" data-testid="api-keys-next-roll">{nextRoll ? inDaysLabel(nextRoll) : '—'}</span>
         </p>
         <p className="flex-1">
-          <span className="text-[#BABABA]">Zero - </span>
-          <span className="text-[#ABA944]">Downtime</span>
+          <span className="text-[#BABABA] dark:text-caption-dark">Zero - </span>
+          <span className="text-[#ABA944] dark:text-olive-bright">Downtime</span>
         </p>
       </div>
 
       {revealed && (
         <div role="status" className="flex w-full flex-col gap-2 rounded-[6.4px] border-[0.8px] border-[#ABA944]/60 bg-[#ABA944]/10 p-3" aria-label="New API key">
-          <p className="font-body text-[12px] leading-4 text-ink">
+          <p className="font-body text-[12px] leading-4 text-ink dark:text-off-white">
             <strong>{revealed.name}</strong>: copy this key now. It won&apos;t be shown again.
           </p>
-          <code className="break-all rounded bg-white px-2 py-1 font-mono text-[12px] text-ink" data-testid="api-key-secret">
+          <code className="break-all rounded bg-white px-2 py-1 font-mono text-[12px] text-ink dark:bg-ink dark:text-off-white" data-testid="api-key-secret">
             {revealed.key}
           </code>
           {revealed.previousExpiresAt && (
@@ -673,18 +639,18 @@ function ApiKeysCard({ apiKeys, onChanged }: { apiKeys: ApiKey[] | undefined; on
 
           {apiKeys?.length === 0 && (
             <div className={`${rowClass} h-8`}>
-              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No API keys yet</p>
+              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB] dark:text-caption-dark">No API keys yet</p>
             </div>
           )}
           {apiKeys?.map((apiKey) => (
             <div key={apiKey.id} className={rowClass} data-testid="api-key-row">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} className="shrink-0" />
+              <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} className="shrink-0 dark:invert" />
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 font-body">
-                <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477]">
-                  {apiKey.name} <span className="font-mono text-[10px] text-[#A0A9AB]">{apiKey.key_prefix}…</span>
+                <p className="truncate text-[12.8px] leading-[19.2px] text-[#6B7477] dark:text-off-white">
+                  {apiKey.name} <span className="font-mono text-[10px] text-[#A0A9AB] dark:text-caption-dark">{apiKey.key_prefix}…</span>
                 </p>
-                <p className="text-[8px] leading-3 text-[#A0A9AB]">{keyStatus(apiKey)}</p>
+                <p className="text-[8px] leading-3 text-[#A0A9AB] dark:text-caption-dark">{keyStatus(apiKey)}</p>
               </div>
               {confirmingId === apiKey.id ? (
                 <>
@@ -718,7 +684,7 @@ function ApiKeysCard({ apiKeys, onChanged }: { apiKeys: ApiKey[] | undefined; on
                     type="button"
                     onClick={() => setConfirmingId(apiKey.id)}
                     aria-label={`Revoke ${apiKey.name}`}
-                    className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)]"
+                    className="flex shrink-0 items-center justify-center rounded-[4.657px] border-[0.539px] border-[rgba(246,76,76,0.4)] px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-[rgba(246,76,76,0.9)] transition-colors hover:bg-[rgba(246,76,76,0.06)] dark:text-danger-bright"
                   >
                     Revoke
                   </button>
@@ -779,12 +745,12 @@ export function SecuritySettings() {
       {/* Page Header */}
       <div className="flex flex-col gap-3">
         <h2 className="font-display font-bold text-[26.667px] leading-8 text-ink dark:text-white">Security</h2>
-        <p className="font-body text-[14px] leading-4 text-[#6B7477]">Manage passwords, passkey, sessions and multifactor authentication.</p>
+        <p className="font-body text-[14px] leading-4 text-[#6B7477] dark:text-caption-dark">Manage passwords, passkey, sessions and multifactor authentication.</p>
       </div>
 
       {loadFailed && (
         <div role="alert" className="flex max-w-[800px] items-center justify-between gap-3 rounded-lg border border-[rgba(246,76,76,0.4)] bg-[rgba(246,76,76,0.06)] px-4 py-3">
-          <p className="font-body text-[14px] text-ink">We couldn&apos;t load your security settings.</p>
+          <p className="font-body text-[14px] text-ink dark:text-off-white">We couldn&apos;t load your security settings.</p>
           <button
             type="button"
             onClick={loadOverview}
@@ -802,7 +768,7 @@ export function SecuritySettings() {
             <div className="flex w-full items-center gap-3">
               <h3 id="security-password" className={`flex-1 ${headingClass}`}>Master Password</h3>
               {overview?.has_password && (
-                <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-[rgba(171,169,68,0.3)] px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#ABA944]">
+                <span className="flex h-[19.016px] items-center rounded-[3.901px] bg-[rgba(171,169,68,0.3)] px-[4.876px] font-mono text-[7.674px] leading-[1.55] tracking-[0.0767px] text-[#ABA944] dark:bg-[rgba(171,169,68,0.2)] dark:text-olive-bright">
                   {daysAgoLabel(overview.password_changed_at)}
                 </span>
               )}
@@ -811,20 +777,20 @@ export function SecuritySettings() {
               <ChangePasswordForm onDone={handlePasswordChanged} onCancel={() => setIsChangingPassword(false)} />
             ) : (
               <div className="flex w-full items-center gap-3">
-                <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body leading-[19.2px]">
-                  <p className="min-w-0 flex-1 truncate text-[12.8px] text-[#A0A9AB]" aria-label="Password hidden">
+                <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6.4px] border-[0.8px] border-stone bg-stone/30 p-2 font-body leading-[19.2px] dark:border-stone/30 dark:bg-stone/10">
+                  <p className="min-w-0 flex-1 truncate text-[12.8px] text-[#A0A9AB] dark:text-caption-dark" aria-label="Password hidden">
                     {overview?.has_password === false ? 'No password set' : 'xxxxxxxxxxxxxxxxxxxxx'}
                   </p>
-                  <p className="shrink-0 text-[6.4px] text-ink-2">Stored as a bcrypt hash</p>
+                  <p className="shrink-0 text-[6.4px] text-ink-2 dark:text-caption-dark">Stored as a bcrypt hash</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsChangingPassword(true)}
                   disabled={!overview?.has_password}
-                  className="flex shrink-0 items-center justify-center gap-[5.91px] rounded-[7.387px] border-[0.855px] border-fog px-[13.297px] py-[8.865px] font-mono text-[9.604px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex shrink-0 items-center justify-center gap-[5.91px] rounded-[7.387px] border-[0.855px] border-fog px-[13.297px] py-[8.865px] font-mono text-[9.604px] font-medium text-ink-2 transition-colors hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} />
+                  <img src="/icons/settings/key-01.svg" alt="" width={11.08} height={11.08} className="dark:invert" />
                   Change
                 </button>
               </div>
@@ -843,7 +809,7 @@ export function SecuritySettings() {
           <h3 id="security-sessions" className={`w-full ${headingClass}`}>Active Sessions</h3>
           {overview?.sessions.length === 0 && (
             <div className={rowClass}>
-              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB]">No other active sessions</p>
+              <p className="font-body text-[12.8px] leading-[19.2px] text-[#A0A9AB] dark:text-caption-dark">No other active sessions</p>
             </div>
           )}
           {overview?.sessions.map((session) => (
@@ -857,27 +823,27 @@ export function SecuritySettings() {
                 className="shrink-0"
               />
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 font-body">
-                <p className="text-[12.8px] leading-[19.2px] text-[#6B7477]">
+                <p className="text-[12.8px] leading-[19.2px] text-[#6B7477] dark:text-off-white">
                   {session.device} - {session.os}
                 </p>
-                <p className="text-[8px] leading-3 text-[#A0A9AB]">
+                <p className="text-[8px] leading-3 text-[#A0A9AB] dark:text-caption-dark">
                   {session.is_current
                     ? `Current Session - ${session.browser}`
                     : [session.browser, session.ip_address, timeAgo(session.last_seen_at)].filter(Boolean).join(' - ')}
                 </p>
               </div>
               {session.is_current ? (
-                <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944]">Online</p>
+                <p className="shrink-0 font-body text-[8px] leading-[19.2px] text-[#ABA944] dark:text-olive-bright">Online</p>
               ) : (
                 <button
                   type="button"
                   onClick={() => handleSignOut(session)}
                   disabled={revokingId === session.id}
                   aria-label={`Sign out ${session.device} - ${session.os}`}
-                  className="flex shrink-0 items-center justify-center gap-[3.725px] rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog disabled:opacity-60"
+                  className="flex shrink-0 items-center justify-center gap-[3.725px] rounded-[4.657px] border-[0.539px] border-stone px-[8.382px] py-[5.588px] font-mono text-[6.05px] font-medium text-ink-2 transition-colors hover:bg-fog dark:border-stone/40 dark:text-off-white dark:hover:bg-stone/10 disabled:opacity-60"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/icons/settings/logout-03.svg" alt="" width={6.98} height={6.98} />
+                  <img src="/icons/settings/logout-03.svg" alt="" width={6.98} height={6.98} className="dark:invert" />
                   {revokingId === session.id ? 'Signing Out…' : 'Sign Out'}
                 </button>
               )}

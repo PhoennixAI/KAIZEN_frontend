@@ -9,6 +9,7 @@ interface KeyboardShortcutsOptions {
   onOpenSettings?: () => void;
   onOpenSearch?: () => void;
   onToggleKairos?: () => void;
+  onToggleSidebar?: () => void;
   onCloseModals?: () => void;
   onTriggerHUD?: (hud: ShortcutHUDData) => void;
 }
@@ -18,6 +19,7 @@ export function useKeyboardShortcuts({
   onOpenSettings,
   onOpenSearch,
   onToggleKairos,
+  onToggleSidebar,
   onCloseModals,
   onTriggerHUD
 }: KeyboardShortcutsOptions = {}) {
@@ -85,6 +87,14 @@ export function useKeyboardShortcuts({
 
       // Avoid executing navigation shortcuts while actively typing in text fields
       if (isEditing) return;
+
+      // Collapse / expand the sidebar: Cmd+B / Ctrl+B (after the typing check, so it stays "bold" in editors)
+      if (modifierKey && !e.shiftKey && !e.altKey && key === 'b' && onToggleSidebar) {
+        e.preventDefault();
+        flash([modLabel, 'B'], 'Toggle Sidebar');
+        onToggleSidebar();
+        return;
+      }
 
       // Safe alternative for Teams: Cmd+Option+T / Ctrl+Alt+T
       if (modifierKey && e.altKey && key === 't') {
@@ -169,5 +179,5 @@ export function useKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [router, pathname, onOpenShortcuts, onOpenSettings, onOpenSearch, onToggleKairos, onCloseModals, onTriggerHUD]);
+  }, [router, pathname, onOpenShortcuts, onOpenSettings, onOpenSearch, onToggleKairos, onToggleSidebar, onCloseModals, onTriggerHUD]);
 }
