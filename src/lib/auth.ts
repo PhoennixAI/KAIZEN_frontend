@@ -21,6 +21,19 @@ export interface AuthResponse {
   };
 }
 
+// Returned by /auth/login instead of a session when the account has 2FA on
+export interface TwoFactorChallengeResponse {
+  success: boolean;
+  message: string;
+  data: {
+    two_factor_required: true;
+    challenge_token: string;
+  };
+}
+
+export const isTwoFactorChallenge = (res: AuthResponse | TwoFactorChallengeResponse): res is TwoFactorChallengeResponse =>
+  'two_factor_required' in res.data && res.data.two_factor_required === true;
+
 // ─── Token Storage ────────────────────────────────────────────────────────────
 
 export const storeAccessToken = (token: string) => {
@@ -62,7 +75,24 @@ export const authApi = {
   },
 
   login: async (data: { email: string; password: string; login_context?: string }) => {
-    const res = await api.post<AuthResponse>('/auth/login', data);
+    const res = await api.post<AuthResponse | TwoFactorChallengeResponse>('/auth/login', data);
+    if (!isTwoFactorChallenge(res.data)) storeAccessToken(res.data.data.accessToken);
+    return res.data;
+  },
+
+  // Passwordless sign-in: the browser's passkey prompt (Touch ID, Face ID, security key)
+  passkeyLogin: async (login_context?: string) => {
+    const { startAuthentication } = await import('@simplewebauthn/browser');
+    const { data } = await api.post<{ data: { options: Parameters<typeof startAuthentication>[0]['optionsJSON']; challenge_id: string } }>('/auth/passkey/options');
+    const response = await startAuthentication({ optionsJSON: data.data.options });
+    const res = await api.post<AuthResponse>('/auth/passkey/verify', { challenge_id: data.data.challenge_id, response, login_context });
+    storeAccessToken(res.data.data.accessToken);
+    return res.data;
+  },
+
+  // Second sign-in step for accounts with 2FA: an authenticator code or a backup code
+  verifyTwoFactor: async (data: { challenge_token: string; code: string }) => {
+    const res = await api.post<AuthResponse>('/auth/2fa/verify', data);
     storeAccessToken(res.data.data.accessToken);
     return res.data;
   },
