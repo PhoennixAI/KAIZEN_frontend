@@ -10,6 +10,7 @@ import {
   Search, UserPlus, Loader2, AlertCircle, ExternalLink, Download,
   Users, MessageCircle, Clock, CheckSquare,
   ChevronDown, Upload, FolderOpen,
+  Sparkles, History, Mail, Save,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -17,9 +18,16 @@ import { GoogleDrivePickerModal } from './GoogleDrivePickerModal';
 import {
   ACCEPTED_DOCUMENT_EXTENSIONS,
   detectDocumentFormat,
+  DocumentChangeItem,
+  DocumentRevision,
+  getContributorPalette,
   getFormatBadgeMeta,
   normalizeDocumentFetchUrl,
+  normalizeRevisionChanges,
+  SaveDocumentEditPayload,
   UniversalDocumentViewer,
+  uploadDocumentChunked,
+  UploadProgressInfo,
 } from './document-viewer';
 
 /* ──────────────────────────────────────────────────
@@ -66,14 +74,20 @@ interface DocComment {
 interface BackendDoc {
   id: string;
   title: string;
+  subtitle?: string;
+  category?: string;
+  preview_content?: string;
   file_url?: string;
   mime_type?: string;
   metadata?: Record<string, unknown> | string | null;
   author?: string;
+  last_edited_by?: string;
+  current_version?: number;
   file_size?: number;
   source: string;
   pages: number;
   created_at: string;
+  updated_at?: string;
   badge?: string;
   comment_count?: number;
   collaborator_count?: number;
@@ -365,14 +379,28 @@ export function InternalReviewPage({
   const [docId, setDocId] = useState<string | null>(existingDocId || null);
   const [doc, setDoc] = useState<BackendDoc | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressInfo | null>(null);
   const [activeLocalFile, setActiveLocalFile] = useState<File | null>(file || null);
   const [fileObjectUrl, setFileObjectUrl] = useState<string | null>(null);
   const [workspaceDocs, setWorkspaceDocs] = useState<BackendDoc[]>([]);
+
+  /* ── Editing, Revisions & Contributor Highlights ── */
+  const [revisions, setRevisions] = useState<DocumentRevision[]>([]);
+  const [revisionsLoading, setRevisionsLoading] = useState(false);
+  const [isEditingDoc, setIsEditingDoc] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [showHighlights, setShowHighlights] = useState(true);
+  const [isRenamingTitle, setIsRenamingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [fallbackTextDraft, setFallbackTextDraft] = useState('');
+  const replaceVersionInputRef = useRef<HTMLInputElement>(null);
 
   /* ── Collaborators ── */
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [colLoading, setColLoading] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
+  const [inviteRole, setInviteRole] = useState<'editor' | 'reviewer'>('editor');
+  const [invitingKey, setInvitingKey] = useState<string | null>(null);
   const [allTeam, setAllTeam] = useState<TeamMember[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [teamLoading, setTeamLoading] = useState(false);
@@ -623,6 +651,9 @@ export function InternalReviewPage({
     let localUrl: string | null = null;
     setCurrentPage(1);
     setDetectedPages(null);
+    setIsEditingDoc(false);
+    setIsRenamingTitle(false);
+    setRevisions([]);
 
     if (file) {
       setActiveLocalFile(file);
@@ -649,11 +680,14 @@ export function InternalReviewPage({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, file, existingDocId]);
 
-  /* Load collaborators + comments whenever docId changes */
+  /* Load collaborators + comments + revisions whenever docId changes */
   useEffect(() => {
     if (docId) {
       fetchCollaborators(docId);
       fetchComments(docId);
+      fetchRevisions(docId);
+    } else {
+      setRevisions([]);
     }
   }, [docId]);
 
@@ -762,36 +796,190 @@ export function InternalReviewPage({
   /* ──────────────────────────────────────────────────
      API calls
   ────────────────────────────────────────────────── */
+  const refreshWorkspaceList = () => {
+    api.get('/documents')
+      .then(res => {
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setWorkspaceDocs(res.data.data);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const fetchRevisions = async (id: string) => {
+    setRevisionsLoading(true);
+    try {
+      const { data } = await api.get(`/documents/${id}/revisions`);
+      setRevisions(Array.isArray(data.data) ? data.data : []);
+    } catch {
+      setRevisions([]);
+    } finally {
+      setRevisionsLoading(false);
+    }
+  };
+
   const uploadFileToBackend = async (f: File, clientPages?: number) => {
     setUploading(true);
+    setUploadProgress({ loadedBytes: 0, totalBytes: f.size, percent: 2 });
     try {
-      const form = new FormData();
-      form.append('file', f);
-      form.append('title', f.name.replace(/\.[^.]+$/, ''));
-      if (clientPages && clientPages > 0) {
-        form.append('pages', String(clientPages));
-      }
-      const { data } = await api.post('/documents/upload', form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      const { doc: saved } = await uploadDocumentChunked<BackendDoc>(f, f.name, {
+        title: f.name.replace(/\.[^.]+$/, ''),
+        pages: clientPages && clientPages > 0 ? clientPages : undefined,
+        onProgress: (info) => setUploadProgress(info),
       });
-      const saved: BackendDoc = data.data;
       setDocId(saved.id);
       setDoc(saved);
       if (saved.pages && saved.pages > 0) {
         setDetectedPages(saved.pages);
       }
-      toast.success('Document uploaded', `"${saved.title}" is ready.`);
-      api.get('/documents')
-        .then(res => {
-          if (res.data?.success && Array.isArray(res.data.data)) {
-            setWorkspaceDocs(res.data.data);
-          }
-        })
-        .catch(() => {});
-    } catch {
-      toast.error('Upload failed', 'Working in local file preview mode.');
+      toast.success('Document uploaded', `"${saved.title}" (${fmtSize(f.size)}) is ready.`);
+      refreshWorkspaceList();
+      fetchRevisions(saved.id);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Working in local file preview mode.';
+      toast.error('Upload failed', msg);
     } finally {
       setUploading(false);
+      setTimeout(() => setUploadProgress(null), 600);
+    }
+  };
+
+  const handleReplaceVersionPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+
+    if (!docId) {
+      setActiveLocalFile(f);
+      setFileObjectUrl(URL.createObjectURL(f));
+      uploadFileToBackend(f);
+      return;
+    }
+
+    setSavingEdit(true);
+    setUploadProgress({ loadedBytes: 0, totalBytes: f.size, percent: 2 });
+    try {
+      const changes: DocumentChangeItem[] = [
+        {
+          target: 'Document File',
+          before: `${displayFileName} (${displaySize})`,
+          after: `${f.name} (${fmtSize(f.size)})`,
+          pageOrSheet: 1,
+        },
+      ];
+      const { doc: updatedDoc } = await uploadDocumentChunked<BackendDoc>(f, f.name, {
+        targetDocumentId: docId,
+        summary: `Uploaded revised file "${f.name}" (${fmtSize(f.size)})`,
+        changes,
+        onProgress: (info) => setUploadProgress(info),
+      });
+      setActiveLocalFile(f);
+      setFileObjectUrl(URL.createObjectURL(f));
+      setDoc(updatedDoc);
+      setIsEditingDoc(false);
+      setShowHighlights(true);
+      await fetchRevisions(docId);
+      refreshWorkspaceList();
+      toast.success(
+        `Saved v${updatedDoc?.current_version || (revisions[0]?.version_number || 1) + 1}`,
+        `Uploaded revised version "${f.name}".`
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Could not upload revised version.';
+      toast.error('Version upload failed', msg);
+    } finally {
+      setSavingEdit(false);
+      setTimeout(() => setUploadProgress(null), 600);
+    }
+  };
+
+  const handleSaveDocumentEdit = async (payload: SaveDocumentEditPayload) => {
+    setSavingEdit(true);
+    try {
+      if (payload.blob) {
+        const outName = payload.fileName || displayFileName || 'document.txt';
+        const outMime = payload.mimeType || payload.blob.type || doc?.mime_type || 'application/octet-stream';
+        const updatedFile = new File([payload.blob], outName, { type: outMime });
+
+        setUploadProgress({ loadedBytes: 0, totalBytes: updatedFile.size, percent: 5 });
+        const { doc: savedDoc } = await uploadDocumentChunked<BackendDoc>(updatedFile, outName, {
+          targetDocumentId: docId || undefined,
+          title: doc?.title || outName.replace(/\.[^.]+$/, ''),
+          pages: payload.pages || detectedPages || undefined,
+          summary: payload.summary,
+          changes: payload.changes,
+          onProgress: (info) => setUploadProgress(info),
+        });
+
+        setActiveLocalFile(updatedFile);
+        setFileObjectUrl(URL.createObjectURL(updatedFile));
+        if (savedDoc) {
+          setDocId(savedDoc.id);
+          setDoc(savedDoc);
+          await fetchRevisions(savedDoc.id);
+        }
+        setIsEditingDoc(false);
+        setShowHighlights(true);
+        refreshWorkspaceList();
+        toast.success(
+          `Saved Version v${savedDoc?.current_version || 2}`,
+          payload.summary
+        );
+        return;
+      }
+
+      if (payload.previewContent !== undefined && docId) {
+        const { data } = await api.put(`/documents/${docId}/content`, {
+          previewContent: payload.previewContent,
+          summary: payload.summary,
+          changes: payload.changes,
+        });
+        if (data?.data) {
+          setDoc(data.data);
+        }
+        setIsEditingDoc(false);
+        setShowHighlights(true);
+        await fetchRevisions(docId);
+        refreshWorkspaceList();
+        toast.success(
+          `Saved Version v${data?.data?.current_version || 2}`,
+          payload.summary
+        );
+      }
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : 'Could not save document changes.');
+      toast.error('Save failed', msg);
+    } finally {
+      setSavingEdit(false);
+      setTimeout(() => setUploadProgress(null), 500);
+    }
+  };
+
+  const handleSaveTitleRename = async () => {
+    const trimmed = titleDraft.trim();
+    if (!trimmed || !docId) {
+      setIsRenamingTitle(false);
+      return;
+    }
+    if (trimmed === doc?.title) {
+      setIsRenamingTitle(false);
+      return;
+    }
+    try {
+      const { data } = await api.put(`/documents/${docId}`, { title: trimmed });
+      if (data?.data) {
+        setDoc(data.data);
+      } else {
+        setDoc(prev => (prev ? { ...prev, title: trimmed } : prev));
+      }
+      setIsRenamingTitle(false);
+      fetchRevisions(docId);
+      refreshWorkspaceList();
+      toast.success('Document renamed', `Title updated to "${trimmed}".`);
+    } catch {
+      toast.error('Rename failed', 'Could not update document title.');
     }
   };
 
@@ -829,20 +1017,57 @@ export function InternalReviewPage({
     }
   };
 
-  const inviteCollaborator = async (member: TeamMember) => {
-    if (!docId) { toast.error('Please wait', 'Document is still preparing.'); return; }
+  const inviteCollaborator = async (
+    target: TeamMember | { email: string; name?: string }
+  ) => {
+    if (!docId) {
+      toast.error('Please wait', 'Document is still preparing.');
+      return;
+    }
+    const isTeamMember = 'id' in target;
+    const key = isTeamMember ? target.id : target.email.toLowerCase();
+    setInvitingKey(key);
     try {
-      const { data } = await api.post(`/documents/${docId}/collaborators`, { user_id: member.id });
-      setCollaborators(prev => {
-        const exists = prev.find(c => c.user_id === member.id);
-        if (exists) return prev;
-        return [...prev, data.data];
-      });
-      toast.success('Collaborator added', `${member.first_name} ${member.last_name} joined the document.`);
+      const bodyPayload = isTeamMember
+        ? { user_id: target.id, email: target.email, role: inviteRole }
+        : { email: target.email.trim(), role: inviteRole };
+
+      const { data } = await api.post(`/documents/${docId}/collaborators`, bodyPayload);
+      const returnedCollab: Collaborator | undefined = data?.data;
+
+      if (returnedCollab && returnedCollab.user_id) {
+        setCollaborators(prev => {
+          const exists = prev.find(c => c.user_id === returnedCollab.user_id);
+          if (exists) {
+            return prev.map(c => (c.user_id === returnedCollab.user_id ? returnedCollab : c));
+          }
+          return [...prev, returnedCollab];
+        });
+      }
+
+      const displayPerson = isTeamMember
+        ? `${target.first_name} ${target.last_name}`.trim()
+        : target.name || target.email;
+
+      if (data?.email_sent) {
+        toast.success(
+          'Collaborator Invited & Emailed',
+          `Invitation email sent to ${target.email} (${inviteRole}).`
+        );
+      } else {
+        toast.success(
+          'Collaborator Added',
+          `${displayPerson} added as ${inviteRole}.`
+        );
+      }
+
       setMemberSearch('');
+      fetchRevisions(docId);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast.error('Could not add', msg || 'Failed to add collaborator.');
+      toast.error('Could not invite', msg || 'Failed to invite collaborator.');
+    } finally {
+      setInvitingKey(null);
     }
   };
 
@@ -878,6 +1103,7 @@ export function InternalReviewPage({
       });
       setComments(prev => [...prev, data.data]);
       setCommentDraft('');
+      fetchRevisions(docId);
       toast.success('Comment posted', `Comment added for ${targetSection}.`);
     } catch {
       toast.error('Failed', 'Could not post comment.');
@@ -905,6 +1131,7 @@ export function InternalReviewPage({
       setActivePoppedCommentId(data.data.id);
       setDraftPin(null);
       setDraftPinText('');
+      fetchRevisions(docId);
       toast.success('Comment Pinned', `Comment pinned to Page ${draftPin.page}.`);
     } catch {
       toast.error('Failed', 'Could not pin comment.');
@@ -930,6 +1157,7 @@ export function InternalReviewPage({
     try {
       await api.patch(`/documents/${docId}/comments/${commentId}/resolve`);
       setComments(prev => prev.map(c => c.id === commentId ? { ...c, resolved: !c.resolved } : c));
+      fetchRevisions(docId);
     } catch {
       toast.error('Error', 'Could not update comment status.');
     }
@@ -958,9 +1186,11 @@ export function InternalReviewPage({
     if (!f) return;
     setCurrentPage(1);
     setDetectedPages(null);
+    setIsEditingDoc(false);
     setActiveLocalFile(f);
     setDoc(null);
     setDocId(null);
+    setRevisions([]);
     const url = URL.createObjectURL(f);
     setFileObjectUrl(url);
     uploadFileToBackend(f);
@@ -970,6 +1200,7 @@ export function InternalReviewPage({
   const handleSelectWorkspaceDoc = (targetDocId: string, preloadedDoc?: BackendDoc) => {
     setCurrentPage(1);
     setDetectedPages(null);
+    setIsEditingDoc(false);
     setActiveLocalFile(null);
     setFileObjectUrl(null);
     setDocId(targetDocId);
@@ -1035,6 +1266,37 @@ export function InternalReviewPage({
   );
   const pageUnitLabel = activeBadgeMeta.unitLabel;
 
+  const currentVersion = doc?.current_version || revisions[0]?.version_number || 1;
+  const lastEditorName =
+    doc?.last_edited_by ||
+    revisions[0]?.author_name ||
+    doc?.author ||
+    documentAuthor ||
+    'Precious Onwukwe';
+  const lastEditedAgo = revisions[0]?.created_at
+    ? timeAgo(revisions[0].created_at)
+    : doc?.updated_at
+    ? timeAgo(doc.updated_at)
+    : '2 hours ago';
+  const trackedChangeCount = useMemo(
+    () =>
+      revisions.reduce(
+        (sum, r) =>
+          sum +
+          (r.action_type === 'edited'
+            ? Math.max(1, normalizeRevisionChanges(r.changes).length)
+            : 0),
+        0
+      ),
+    [revisions]
+  );
+  const isFallbackOnlyDoc = !activeLocalFile && !doc?.file_url && !fromDrive;
+  const trimmedMemberSearch = memberSearch.trim();
+  const canInviteCustomEmail =
+    trimmedMemberSearch.includes('@') &&
+    trimmedMemberSearch.includes('.') &&
+    !allTeam.some(m => m.email.toLowerCase() === trimmedMemberSearch.toLowerCase());
+
   useEffect(() => {
     if ((detectedPages !== null || doc?.pages) && currentPage > totalPages) {
       setCurrentPage(totalPages);
@@ -1088,6 +1350,15 @@ export function InternalReviewPage({
         onChange={handleLeftFilePick}
         aria-label="Upload document file"
       />
+      {/* Hidden file input for uploading a revised version of the active document */}
+      <input
+        ref={replaceVersionInputRef}
+        type="file"
+        accept={ACCEPTED_DOCUMENT_EXTENSIONS}
+        className="hidden"
+        onChange={handleReplaceVersionPick}
+        aria-label="Upload revised document version"
+      />
       {/* ── TOP HEADER (matching internal review.png, collapses when fullscreen) ── */}
       {!isFullscreen && (
         <div className="bg-white dark:bg-[#1A1F22] border-b border-stone-200/80 dark:border-stone-800 px-6 py-3 flex items-center justify-between gap-4 shrink-0 shadow-xs">
@@ -1101,7 +1372,15 @@ export function InternalReviewPage({
             <span className="font-serif text-sm text-[#1F2426] dark:text-white font-semibold">
               {activeTab === 'esign' ? 'Request signature' : 'Review & approve'}
             </span>
-            {uploading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#46565C] ml-2" />}
+            {(uploading || uploadProgress) && (
+              <div className="ml-2 flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#E8ECEE] dark:bg-stone-800 font-mono text-[10px] text-[#46565C] dark:text-stone-200">
+                <Loader2 className="w-3 h-3 animate-spin text-[#46565C]" />
+                <span>
+                  {savingEdit ? 'Saving revision' : 'Uploading'}{' '}
+                  {uploadProgress ? `${uploadProgress.percent}%` : '...'}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Right: Collaborators pill + Back button */}
@@ -1205,18 +1484,38 @@ export function InternalReviewPage({
               </button>
 
               {/* Active document card */}
-              <div className="rounded-xl bg-[#E8ECEE] dark:bg-stone-800/80 border border-stone-300/60 dark:border-stone-700 p-3 flex items-start gap-2.5 mb-4 shadow-xs">
-                <div className={`min-w-7 px-1 h-7 rounded flex items-center justify-center shrink-0 font-mono text-[8px] font-bold mt-0.5 ${activeBadgeMeta.solidBadgeClass}`}>
-                  {activeBadgeMeta.label}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="font-mono text-xs font-bold text-[#1F2426] dark:text-white truncate">
-                    {displayFileName}
+              <div className="rounded-xl bg-[#E8ECEE] dark:bg-stone-800/80 border border-stone-300/60 dark:border-stone-700 p-3 flex flex-col gap-2 mb-4 shadow-xs">
+                <div className="flex items-start gap-2.5">
+                  <div className={`min-w-7 px-1 h-7 rounded flex items-center justify-center shrink-0 font-mono text-[8px] font-bold mt-0.5 ${activeBadgeMeta.solidBadgeClass}`}>
+                    {activeBadgeMeta.label}
                   </div>
-                  <div className="font-mono text-[10px] text-stone-500 mt-0.5">
-                    Uploaded today - {displaySize}
+                  <div className="min-w-0 flex-1">
+                    <div className="font-mono text-xs font-bold text-[#1F2426] dark:text-white truncate">
+                      {displayFileName}
+                    </div>
+                    <div className="font-mono text-[10px] text-stone-500 mt-0.5 flex items-center gap-1.5">
+                      <span>v{currentVersion}</span>
+                      <span>&middot;</span>
+                      <span>{displaySize}</span>
+                    </div>
                   </div>
                 </div>
+                {uploadProgress && (
+                  <div className="space-y-1 pt-0.5">
+                    <div className="flex items-center justify-between font-mono text-[9.5px] text-[#46565C] dark:text-stone-300 font-semibold">
+                      <span>
+                        {fmtSize(uploadProgress.loadedBytes)} / {fmtSize(uploadProgress.totalBytes)}
+                      </span>
+                      <span>{uploadProgress.percent}%</span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-stone-300/70 dark:bg-stone-700 overflow-hidden">
+                      <div
+                        className="h-full bg-[#46565C] dark:bg-[#ABA944] transition-all duration-200 rounded-full"
+                        style={{ width: `${uploadProgress.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Other workspace documents */}
@@ -1263,10 +1562,13 @@ export function InternalReviewPage({
           <div ref={canvasRef} className="flex-1 h-full min-h-0 flex flex-col min-w-0 relative">
             {/* Line 1: Sync status (collapses when fullscreen) */}
             {!isFullscreen && (
-              <div className="flex items-center gap-2 mb-2 shrink-0">
+              <div className="flex items-center gap-2 mb-2 shrink-0 flex-wrap">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
+                <span className="px-1.5 py-0.5 rounded bg-[#46565C]/12 dark:bg-stone-800 text-[#46565C] dark:text-stone-200 font-mono text-[10px] font-bold">
+                  v{currentVersion}
+                </span>
                 <span className="font-mono text-xs text-stone-500 dark:text-stone-400">
-                  Synced with {fromDrive ? 'Google Drive' : 'Kaizen Storage'} &middot; Last edited by <strong className="text-[#1F2426] dark:text-white font-semibold">{doc?.author || documentAuthor || 'Precious Onwukwe'}</strong> &middot; 2 hours ago
+                  Synced with {fromDrive ? 'Google Drive' : 'Kaizen Storage'} &middot; Last edited by <strong className="text-[#1F2426] dark:text-white font-semibold">{lastEditorName}</strong> &middot; {lastEditedAgo}
                 </span>
               </div>
             )}
@@ -1274,11 +1576,58 @@ export function InternalReviewPage({
             {/* Line 2: Title & Comment Chips (matching internal review.png, collapses when fullscreen) */}
             {!isFullscreen && (
               <div className="flex items-center justify-between gap-4 mb-3 shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                   {fromDrive ? <GoogleDriveLogo size={22} /> : <FileText className="w-5 h-5 text-[#46565C] shrink-0" />}
-                  <span className="font-serif text-base font-bold text-[#1F2426] dark:text-white truncate">
-                    {displayFileName}
-                  </span>
+                  {isRenamingTitle && docId ? (
+                    <div className="flex items-center gap-1.5 flex-1 max-w-md">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={titleDraft}
+                        onChange={e => setTitleDraft(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') handleSaveTitleRename();
+                          if (e.key === 'Escape') setIsRenamingTitle(false);
+                        }}
+                        className="flex-1 px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900 border border-[#46565C] font-serif text-sm font-bold text-[#1F2426] dark:text-white outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveTitleRename}
+                        className="p-1.5 rounded-lg bg-[#46565C] text-white hover:bg-[#38464B]"
+                        title="Save title"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsRenamingTitle(false)}
+                        className="p-1.5 rounded-lg bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-300"
+                        title="Cancel"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 min-w-0 group">
+                      <span className="font-serif text-base font-bold text-[#1F2426] dark:text-white truncate">
+                        {displayFileName}
+                      </span>
+                      {docId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTitleDraft(doc?.title || displayTitle);
+                            setIsRenamingTitle(true);
+                          }}
+                          className="opacity-60 group-hover:opacity-100 p-1 rounded-md hover:bg-stone-200/70 dark:hover:bg-stone-800 text-stone-500 transition-opacity"
+                          title="Rename document (logged in audit history)"
+                        >
+                          <PenLine className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Comment pills per page / all */}
@@ -1367,7 +1716,69 @@ export function InternalReviewPage({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
+                  {/* Edit Document button (in-app editing for DOCX, XLSX, PPTX, TXT, or revised PDF upload) */}
+                  {!fromDrive && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isEditingDoc && isFallbackOnlyDoc) {
+                          const defaultBody =
+                            doc?.preview_content ||
+                            currentHandbookPage.sections
+                              .map(s => `${s.title}\n${s.body}`)
+                              .join('\n\n');
+                          setFallbackTextDraft(defaultBody);
+                        }
+                        setIsEditingDoc(prev => !prev);
+                        setPinMode(false);
+                      }}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold transition-all shadow-xs cursor-pointer ${
+                        isEditingDoc
+                          ? 'bg-[#ABA944] text-white ring-2 ring-[#ABA944]/40'
+                          : 'bg-[#46565C] hover:bg-[#38464B] text-white'
+                      }`}
+                      title="Edit document content in-app and save a tracked version"
+                    >
+                      <PenLine className="w-3 h-3" />
+                      <span>{isEditingDoc ? 'Editing' : 'Edit'}</span>
+                    </button>
+                  )}
+
+                  {/* Upload Revised Version button */}
+                  {docId && !fromDrive && (
+                    <button
+                      type="button"
+                      onClick={() => replaceVersionInputRef.current?.click()}
+                      disabled={savingEdit || uploading}
+                      className="hidden xl:flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-stone-800 border border-stone-300/80 dark:border-stone-700 font-mono text-[11px] font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-750 transition-colors cursor-pointer disabled:opacity-50"
+                      title="Upload a revised file as a new tracked version"
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>New Version</span>
+                    </button>
+                  )}
+
+                  {/* Contributor Highlights Toggle */}
+                  {trackedChangeCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowHighlights(h => !h)}
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold border transition-all cursor-pointer ${
+                        showHighlights
+                          ? 'bg-emerald-500/12 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-white dark:bg-stone-800 border-stone-300/80 dark:border-stone-700 text-stone-500'
+                      }`}
+                      title="Toggle visual contributor edit highlights inside the document"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span className="hidden md:inline">Highlights</span>
+                      <span className="px-1 rounded bg-emerald-600 text-white text-[9.5px] font-bold">
+                        {trackedChangeCount}
+                      </span>
+                    </button>
+                  )}
+
                   {/* Drop Pin Comment button */}
                   <button
                     type="button"
@@ -1375,14 +1786,14 @@ export function InternalReviewPage({
                       setPinMode(m => !m);
                       setDraftPin(null);
                     }}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-mono text-[11px] font-semibold transition-all shadow-xs ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold transition-all shadow-xs ${
                       pinMode
                         ? 'bg-[#46565C] text-white ring-2 ring-[#46565C]/40 animate-pulse'
                         : 'bg-white dark:bg-stone-800 text-[#46565C] dark:text-stone-300 border border-stone-300/80 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-750'
                     }`}
                   >
                     <span>📍</span>
-                    <span className="hidden md:inline">{pinMode ? 'Cancel Pinning' : 'Drop Pin Comment'}</span>
+                    <span className="hidden lg:inline">{pinMode ? 'Cancel Pin' : 'Pin'}</span>
                   </button>
 
                   <button
@@ -1468,10 +1879,17 @@ export function InternalReviewPage({
                   isGoogleDrive={fromDrive}
                   metadata={doc?.metadata}
                   currentPage={currentPage}
+                  revisions={revisions}
+                  showHighlights={showHighlights}
+                  isEditing={isEditingDoc}
+                  savingEdit={savingEdit}
+                  onToggleEdit={setIsEditingDoc}
+                  onSaveEdit={handleSaveDocumentEdit}
+                  onRequestReplaceFile={() => replaceVersionInputRef.current?.click()}
                   onPageChange={setCurrentPage}
                   onPageCountChange={handlePageCountDetected}
                   fallbackContent={
-                    /* Standard Handbook Document Page View (pixel-perfect matching internal review.png) */
+                    /* Standard Handbook / Template Document Page View (with in-app editing & contributor highlight support) */
                     <div className="w-full h-full flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-y-auto bg-stone-100 dark:bg-stone-900">
                       <div
                         className={`w-full max-w-2xl h-full max-h-full aspect-[1/1.33] bg-white dark:bg-[#1A1F22] rounded-2xl sm:rounded-3xl shadow-xl border border-stone-200/80 dark:border-stone-800 flex flex-col justify-between overflow-y-auto select-text transition-all duration-200 ${
@@ -1479,31 +1897,122 @@ export function InternalReviewPage({
                         }`}
                         style={{ maxHeight: '100%' }}
                       >
-                        <div className="space-y-4">
-                          <div className="border-b border-stone-200/70 dark:border-stone-700/70 pb-3">
-                            <div className="font-mono text-[10px] uppercase tracking-widest text-[#8C9B35] font-bold mb-1">
-                              PAI-POL-001 · OFFICIAL POLICY
+                        <div className="space-y-4 flex-1 flex flex-col">
+                          <div className="border-b border-stone-200/70 dark:border-stone-700/70 pb-3 flex items-start justify-between gap-2">
+                            <div>
+                              <div className="font-mono text-[10px] uppercase tracking-widest text-[#8C9B35] font-bold mb-1">
+                                PAI-POL-001 · OFFICIAL POLICY · v{currentVersion}
+                              </div>
+                              <h1 className="font-serif text-xl sm:text-2xl font-bold text-[#1F2426] dark:text-white tracking-tight">
+                                {doc?.title || currentHandbookPage.title}
+                              </h1>
+                              <p className="font-mono text-[11px] text-stone-500 dark:text-stone-400 mt-1">
+                                {doc?.subtitle || currentHandbookPage.subtitle}
+                              </p>
                             </div>
-                            <h1 className="font-serif text-xl sm:text-2xl font-bold text-[#1F2426] dark:text-white tracking-tight">
-                              {currentHandbookPage.title}
-                            </h1>
-                            <p className="font-mono text-[11px] text-stone-500 dark:text-stone-400 mt-1">
-                              {currentHandbookPage.subtitle}
-                            </p>
                           </div>
 
-                          <div className="space-y-4">
-                            {currentHandbookPage.sections.map((sec, sIdx) => (
-                              <div key={sIdx} className="space-y-1">
-                                <h2 className="font-serif text-sm sm:text-base font-bold text-[#1F2426] dark:text-white">
-                                  {sec.title}
-                                </h2>
-                                <p className="font-serif text-xs sm:text-[13.5px] text-stone-700 dark:text-stone-300 leading-relaxed">
-                                  {sec.body}
-                                </p>
+                          {isEditingDoc ? (
+                            <div className="flex-1 flex flex-col gap-3 min-h-[240px]">
+                              <div className="font-mono text-[10.5px] text-[#7A6010] dark:text-amber-300 bg-[#FAF6DF] dark:bg-amber-950/30 px-3 py-1.5 rounded-lg border border-[#D4B138]/40">
+                                Editing policy text — saving records a tracked revision attributed to your account.
                               </div>
-                            ))}
-                          </div>
+                              <textarea
+                                value={fallbackTextDraft}
+                                onChange={e => setFallbackTextDraft(e.target.value)}
+                                className="flex-1 w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-900 p-3 font-serif text-xs sm:text-sm text-[#1F2426] dark:text-stone-100 leading-relaxed outline-none focus:border-[#46565C] resize-none"
+                              />
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setIsEditingDoc(false)}
+                                  className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 font-mono text-xs text-stone-600 dark:text-stone-300"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingEdit}
+                                  onClick={() => {
+                                    const beforeText =
+                                      doc?.preview_content ||
+                                      currentHandbookPage.sections
+                                        .map(s => `${s.title}\n${s.body}`)
+                                        .join('\n\n');
+                                    const nextText = fallbackTextDraft.trim();
+                                    if (!docId) {
+                                      // Convert to .txt upload if no backend docId exists yet
+                                      const blob = new Blob([nextText], { type: 'text/plain;charset=utf-8' });
+                                      handleSaveDocumentEdit({
+                                        blob,
+                                        fileName: `${displayTitle.replace(/\s+/g, '_')}.txt`,
+                                        mimeType: 'text/plain',
+                                        summary: 'Edited policy document content',
+                                        changes: [
+                                          {
+                                            target: `Page ${currentPage}`,
+                                            before: beforeText.slice(0, 140),
+                                            after: nextText.slice(0, 140),
+                                            pageOrSheet: currentPage,
+                                          },
+                                        ],
+                                      });
+                                      return;
+                                    }
+                                    handleSaveDocumentEdit({
+                                      previewContent: nextText,
+                                      summary: `Edited document content on Page ${currentPage}`,
+                                      changes: [
+                                        {
+                                          target: `Page ${currentPage}`,
+                                          before: beforeText.slice(0, 140),
+                                          after: nextText.slice(0, 140),
+                                          pageOrSheet: currentPage,
+                                        },
+                                      ],
+                                    });
+                                  }}
+                                  className="px-3.5 py-1.5 rounded-lg bg-[#46565C] hover:bg-[#38464B] text-white font-mono text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                                >
+                                  {savingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                                  <span>Save Version</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : doc?.preview_content && doc.current_version && doc.current_version > 1 ? (
+                            <div
+                              className={`space-y-3 rounded-xl p-3 transition-all ${
+                                showHighlights
+                                  ? 'border-l-4 border-emerald-500 bg-emerald-500/8'
+                                  : ''
+                              }`}
+                            >
+                              {showHighlights && revisions.find(r => r.action_type === 'edited') && (
+                                <div className="flex items-center gap-1.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                                  <Sparkles className="w-3 h-3" />
+                                  <span>
+                                    Edited by {revisions.find(r => r.action_type === 'edited')?.author_name} &middot; v{currentVersion}
+                                  </span>
+                                </div>
+                              )}
+                              <div className="font-serif text-xs sm:text-[13.5px] text-stone-700 dark:text-stone-200 leading-relaxed whitespace-pre-wrap">
+                                {doc.preview_content}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-4">
+                              {currentHandbookPage.sections.map((sec, sIdx) => (
+                                <div key={sIdx} className="space-y-1">
+                                  <h2 className="font-serif text-sm sm:text-base font-bold text-[#1F2426] dark:text-white">
+                                    {sec.title}
+                                  </h2>
+                                  <p className="font-serif text-xs sm:text-[13.5px] text-stone-700 dark:text-stone-300 leading-relaxed">
+                                    {sec.body}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
                         <div className="pt-3 mt-4 border-t border-stone-200/70 dark:border-stone-700/70 flex items-center justify-between text-stone-400 font-mono text-[10.5px]">
@@ -1783,47 +2292,54 @@ export function InternalReviewPage({
             )}
           </div>
 
-          {/* ── COLUMN 3 (RIGHT): REVIEW RECORD & INVITE COLLABORATORS ── */}
+          {/* ── COLUMN 3 (RIGHT): REVIEW RECORD, COLLABORATORS & TRACKED CHANGES ── */}
           {!isFullscreen && (
-            <div className="w-76 shrink-0 h-full flex flex-col gap-4 overflow-y-auto" style={{ width: 300 }}>
+            <div className="w-76 shrink-0 h-full flex flex-col gap-4 overflow-y-auto pr-0.5" style={{ width: 310 }}>
               {/* Card 1: REVIEW RECORD */}
               <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone-200/80 dark:border-stone-800 shadow-sm space-y-3.5">
-                <div className="font-mono text-[10px] uppercase tracking-widest text-stone-400 font-bold">
-                  REVIEW RECORD
+                <div className="flex items-center justify-between">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-stone-400 font-bold">
+                    REVIEW RECORD
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-[#46565C]/12 dark:bg-stone-800 text-[#46565C] dark:text-stone-200 font-mono text-[10px] font-bold">
+                    v{currentVersion}
+                  </span>
                 </div>
                 <div className="space-y-2.5 text-xs font-serif">
                   <div className="flex items-center justify-between">
                     <span className="text-stone-400 font-mono text-[11px]">Status</span>
                     <span className="font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded text-[11px] font-mono">
-                      Pending approval
+                      {doc?.badge || 'Pending approval'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-stone-400 font-mono text-[11px]">Requested by</span>
-                    <span className="font-semibold text-[#1F2426] dark:text-white">{doc?.author || documentAuthor || 'Precious Onwukwe'}</span>
+                    <span className="font-semibold text-[#1F2426] dark:text-white truncate max-w-[150px]">{doc?.author || documentAuthor || 'Precious Onwukwe'}</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-stone-400 font-mono text-[11px]">Audience</span>
-                    <span className="text-[#1F2426] dark:text-white">Employees</span>
+                    <span className="text-stone-400 font-mono text-[11px]">Last edited by</span>
+                    <span className="font-semibold text-[#1F2426] dark:text-white truncate max-w-[150px]">{lastEditorName}</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-stone-400 font-mono text-[11px]">Drive file ID</span>
+                    <span className="text-stone-400 font-mono text-[11px]">Document ID</span>
                     <span className="font-mono text-[11px] text-stone-500 truncate max-w-[120px]">
-                      {doc?.id ? `${doc.id.slice(0, 3)}...${doc.id.slice(-3)}` : '1xP...9aQ'}
+                      {doc?.id ? `${doc.id.slice(0, 4)}...${doc.id.slice(-4)}` : '1xP...9aQ'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-stone-400 font-mono text-[11px]">Audit trail</span>
-                    <span className="text-emerald-600 font-mono text-[11px] font-semibold">Enabled</span>
+                    <span className="text-emerald-600 font-mono text-[11px] font-semibold">
+                      Enabled ({revisions.length} {revisions.length === 1 ? 'entry' : 'entries'})
+                    </span>
                   </div>
                 </div>
                 <div className="bg-[#FAF6DF] dark:bg-amber-950/30 border-l-2 border-[#D4B138] p-3 text-[11px] font-mono text-[#7A6010] dark:text-amber-300 leading-relaxed rounded-r-lg">
-                  Drive owns rendering. Kaizen OS owns approval state, permissions, and audit history.
+                  Every edit, comment, and collaborator invitation is logged with contributor attribution and highlighted in-viewer.
                 </div>
               </div>
 
               {/* Card 2: INVITE COLLABORATORS */}
-              <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone-200/80 dark:border-stone-800 shadow-sm space-y-4">
+              <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone-200/80 dark:border-stone-800 shadow-sm space-y-3.5">
                 <div className="flex items-center justify-between">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-stone-400 font-bold">
                     COLLABORATORS
@@ -1831,73 +2347,150 @@ export function InternalReviewPage({
                   <span className="font-mono text-[10px] text-stone-400">{collaborators.length} invited</span>
                 </div>
 
-                {/* Collaborator chips */}
+                {/* Collaborator chips with contributor highlight color dots */}
                 <div className="space-y-2">
-                  {collaborators.map((c) => (
-                    <div
-                      key={c.user_id}
-                      className="flex items-center justify-between p-2 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700 text-xs font-mono group"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {avatar(c, 24)}
-                        <div className="min-w-0">
-                          <div className="text-[#1F2426] dark:text-white font-semibold truncate max-w-[140px]">
-                            {c.first_name} {c.last_name}
+                  {collaborators.map((c) => {
+                    const cPalette = getContributorPalette(c.user_id || c.email);
+                    return (
+                      <div
+                        key={c.user_id}
+                        className="flex items-center justify-between p-2 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700 text-xs font-mono group"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="relative shrink-0">
+                            {avatar(c, 24)}
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-[#1A1F22] ${cPalette.dotClass}`}
+                              title="Contributor highlight color"
+                            />
                           </div>
-                          <div className="text-[10px] text-stone-400 truncate max-w-[140px]">
-                            {c.role || c.email}
+                          <div className="min-w-0">
+                            <div className="text-[#1F2426] dark:text-white font-semibold truncate max-w-[145px]">
+                              {c.first_name} {c.last_name}
+                            </div>
+                            <div className="text-[10px] text-stone-400 truncate max-w-[145px] flex items-center gap-1">
+                              <span className="capitalize text-[#46565C] dark:text-stone-300 font-semibold">
+                                {c.role || 'editor'}
+                              </span>
+                              <span>&middot;</span>
+                              <span className="truncate">{c.email}</span>
+                            </div>
                           </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => removeCollaborator(c)}
+                          className="w-5 h-5 rounded-full hover:bg-stone-200 dark:hover:bg-stone-700 flex items-center justify-center text-stone-400 hover:text-red-500 transition-colors shrink-0"
+                          title="Remove collaborator"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => removeCollaborator(c)}
-                        className="w-5 h-5 rounded-full hover:bg-stone-200 dark:hover:bg-stone-700 flex items-center justify-center text-stone-400 hover:text-red-500 transition-colors shrink-0"
-                        title="Remove collaborator"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                   {collaborators.length === 0 && (
                     <div className="p-3 text-center rounded-xl bg-stone-50 dark:bg-stone-800/40 border border-dashed border-stone-200 dark:border-stone-700 text-stone-400 text-xs font-mono">
-                      No collaborators invited yet. Use the search below.
+                      No collaborators invited yet. Invited contributors automatically receive an email link.
                     </div>
                   )}
                 </div>
 
-                {/* Search & invite quick input */}
+                {/* Role selector for invitations */}
+                <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono">
+                  <span className="text-stone-400">Invite role:</span>
+                  <div className="inline-flex p-0.5 rounded-lg bg-stone-100 dark:bg-stone-800 border border-stone-200/70 dark:border-stone-700">
+                    {(['editor', 'reviewer'] as const).map(r => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setInviteRole(r)}
+                        className={`px-2 py-0.5 rounded-md capitalize font-semibold transition-all cursor-pointer ${
+                          inviteRole === r
+                            ? 'bg-white dark:bg-[#1A1F22] text-[#1F2426] dark:text-white shadow-2xs'
+                            : 'text-stone-500 hover:text-[#1F2426]'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Search & invite quick input (supports team members + external email) */}
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-stone-400" />
                   <input
                     type="text"
                     value={memberSearch}
                     onChange={e => setMemberSearch(e.target.value)}
-                    placeholder="Quick search member..."
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && canInviteCustomEmail) {
+                        inviteCollaborator({ email: trimmedMemberSearch });
+                      }
+                    }}
+                    placeholder="Search member or enter email..."
                     className="w-full pl-8 pr-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-700 font-mono text-xs text-[#1F2426] dark:text-white placeholder:text-stone-400 outline-none focus:border-[#46565C]"
                   />
-                  {memberSearch.trim() && (
-                    <div className="absolute top-full left-0 right-0 mt-1 z-30 bg-white dark:bg-[#1A1F22] rounded-xl border border-stone-200 dark:border-stone-700 shadow-xl max-h-48 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800">
+                  {trimmedMemberSearch && (
+                    <div className="absolute top-full left-0 right-0 mt-1 z-30 bg-white dark:bg-[#1A1F22] rounded-xl border border-stone-200 dark:border-stone-700 shadow-xl max-h-52 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800">
+                      {canInviteCustomEmail && (
+                        <button
+                          type="button"
+                          onClick={() => inviteCollaborator({ email: trimmedMemberSearch })}
+                          disabled={invitingKey === trimmedMemberSearch.toLowerCase()}
+                          className="w-full flex items-center justify-between p-2.5 hover:bg-stone-50 dark:hover:bg-stone-800 text-left gap-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-6 h-6 rounded-full bg-[#ABA944]/20 text-[#7A6010] dark:text-amber-300 flex items-center justify-center shrink-0">
+                              <Mail className="w-3 h-3" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="truncate font-mono text-[11px] text-[#1F2426] dark:text-white font-semibold">
+                                Email invite to {trimmedMemberSearch}
+                              </div>
+                              <div className="font-mono text-[9.5px] text-stone-400">
+                                Sends direct document link ({inviteRole})
+                              </div>
+                            </div>
+                          </div>
+                          {invitingKey === trimmedMemberSearch.toLowerCase() ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#46565C] shrink-0" />
+                          ) : (
+                            <Send className="w-3.5 h-3.5 text-[#46565C] shrink-0" />
+                          )}
+                        </button>
+                      )}
                       {teamMembers.map(m => {
                         const already = collaborators.some(c => c.user_id === m.id);
+                        const isInviting = invitingKey === m.id;
                         return (
                           <button
                             key={m.id}
                             type="button"
                             onClick={() => {
                               if (!already) inviteCollaborator(m);
-                              setMemberSearch('');
                             }}
-                            disabled={already}
+                            disabled={already || isInviting}
                             className="w-full flex items-center justify-between p-2.5 hover:bg-stone-50 dark:hover:bg-stone-800 text-left disabled:opacity-40"
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               {avatar(m, 22)}
-                              <div className="truncate font-mono text-[11px] text-[#1F2426] dark:text-white font-semibold">
-                                {m.first_name} {m.last_name}
+                              <div className="min-w-0">
+                                <div className="truncate font-mono text-[11px] text-[#1F2426] dark:text-white font-semibold">
+                                  {m.first_name} {m.last_name}
+                                </div>
+                                <div className="truncate font-mono text-[9.5px] text-stone-400">
+                                  {m.email}
+                                </div>
                               </div>
                             </div>
-                            {already ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <UserPlus className="w-3.5 h-3.5 text-stone-400" />}
+                            {already ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            ) : isInviting ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#46565C] shrink-0" />
+                            ) : (
+                              <Mail className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                            )}
                           </button>
                         );
                       })}
@@ -1909,11 +2502,132 @@ export function InternalReviewPage({
                 <button
                   type="button"
                   onClick={() => setShowInviteModal(true)}
-                  className="w-full py-2.5 rounded-xl bg-[#46565C] hover:bg-[#38464B] text-white font-mono text-xs font-semibold transition-colors text-center flex items-center justify-center gap-2 shadow-sm"
+                  className="w-full py-2.5 rounded-xl bg-[#46565C] hover:bg-[#38464B] text-white font-mono text-xs font-semibold transition-colors text-center flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Add Collaborators</span>
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Invite &amp; Email Contributors</span>
                 </button>
+              </div>
+
+              {/* Card 3: ACTIVITY & TRACKED CHANGES LOG */}
+              <div className="bg-white dark:bg-[#1A1F22] rounded-2xl p-5 border border-stone-200/80 dark:border-stone-800 shadow-sm space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-stone-400 font-bold">
+                    <History className="w-3.5 h-3.5 text-[#46565C]" />
+                    <span>ACTIVITY &amp; TRACKED CHANGES</span>
+                  </div>
+                  {trackedChangeCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowHighlights(h => !h)}
+                      className={`px-2 py-0.5 rounded font-mono text-[9.5px] font-bold transition-colors cursor-pointer ${
+                        showHighlights
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-stone-100 dark:bg-stone-800 text-stone-500'
+                      }`}
+                    >
+                      {showHighlights ? 'Highlights ON' : 'Highlights OFF'}
+                    </button>
+                  )}
+                </div>
+
+                {revisionsLoading && revisions.length === 0 ? (
+                  <div className="py-4 flex items-center justify-center gap-2 font-mono text-xs text-stone-400">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Loading audit history...</span>
+                  </div>
+                ) : revisions.length === 0 ? (
+                  <div className="p-3 text-center rounded-xl bg-stone-50 dark:bg-stone-800/40 border border-dashed border-stone-200 dark:border-stone-700 text-stone-400 text-[11px] font-mono leading-relaxed">
+                    {docId
+                      ? 'No tracked edits yet. Click "Edit" in the toolbar to modify the document and highlight changes.'
+                      : 'Upload or select a workspace document to view its contributor edit history.'}
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                    {revisions.map((rev) => {
+                      const palette = getContributorPalette(
+                        rev.user_id || rev.author_email || rev.author_name
+                      );
+                      const diffItems = normalizeRevisionChanges(rev.changes);
+                      return (
+                        <div
+                          key={rev.id}
+                          className={`rounded-xl border p-3 space-y-2 transition-colors ${
+                            rev.action_type === 'edited'
+                              ? `${palette.softBgClass} ${palette.borderClass}`
+                              : 'bg-stone-50/80 dark:bg-stone-800/50 border-stone-200/80 dark:border-stone-700/80'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${palette.dotClass}`}
+                              />
+                              <span className="font-mono text-[11px] font-bold text-[#1F2426] dark:text-white truncate">
+                                {rev.author_name}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.2 rounded font-mono text-[9px] font-bold shrink-0 ${palette.badgeClass}`}
+                              >
+                                v{rev.version_number}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[9.5px] text-stone-400 shrink-0">
+                              {timeAgo(rev.created_at)}
+                            </span>
+                          </div>
+
+                          <p className="font-serif text-xs text-stone-700 dark:text-stone-200 leading-snug">
+                            {rev.summary}
+                          </p>
+
+                          {diffItems.length > 0 && (
+                            <div className="space-y-1.5 pt-1">
+                              {diffItems.slice(0, 6).map((item, idx) => (
+                                <button
+                                  key={`${rev.id}-${idx}`}
+                                  type="button"
+                                  onClick={() => {
+                                    if (item.pageOrSheet && item.pageOrSheet >= 1) {
+                                      setCurrentPage(item.pageOrSheet);
+                                    }
+                                    setShowHighlights(true);
+                                  }}
+                                  className="w-full text-left rounded-lg bg-white/90 dark:bg-stone-900/90 border border-stone-200/80 dark:border-stone-700 p-2 font-mono text-[10px] space-y-1 hover:border-[#46565C] transition-colors cursor-pointer"
+                                  title="Click to jump to highlighted edit in document"
+                                >
+                                  <div className="flex items-center justify-between gap-1 text-[9.5px] font-bold text-[#46565C] dark:text-stone-300">
+                                    <span>{item.target}</span>
+                                    {item.pageOrSheet && (
+                                      <span className="text-stone-400">
+                                        {pageUnitLabel} {item.pageOrSheet} &rarr;
+                                      </span>
+                                    )}
+                                  </div>
+                                  {item.before && (
+                                    <div className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-700 dark:text-rose-300 line-through truncate">
+                                      - {item.before}
+                                    </div>
+                                  )}
+                                  {item.after && (
+                                    <div className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold truncate">
+                                      + {item.after}
+                                    </div>
+                                  )}
+                                </button>
+                              ))}
+                              {diffItems.length > 6 && (
+                                <div className="font-mono text-[9.5px] text-stone-400 pl-1">
+                                  + {diffItems.length - 6} more highlighted change(s)
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -2893,50 +3607,110 @@ export function InternalReviewPage({
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#46565C]" />
                 <h2 className="font-serif text-base font-bold text-[#1F2426] dark:text-white">
-                  Invite Team Collaborators
+                  Invite Contributors
                 </h2>
               </div>
-              <button type="button" onClick={() => setShowInviteModal(false)} className="p-1 rounded-lg hover:bg-stone-100 text-stone-400">
+              <button type="button" onClick={() => setShowInviteModal(false)} className="p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="font-mono text-xs text-stone-500">
-              Team members will be able to review, drop comments, and collaborate on this document in real-time.
+            <p className="font-mono text-xs text-stone-500 leading-relaxed">
+              Invited contributors automatically receive an email invitation with a direct link to open, edit, or review <strong>{displayTitle}</strong>.
             </p>
+
+            {/* Role selector */}
+            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 font-mono text-xs">
+              <span className="text-stone-500">Access role:</span>
+              <div className="inline-flex p-0.5 rounded-lg bg-stone-200/70 dark:bg-stone-800">
+                {(['editor', 'reviewer'] as const).map(r => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setInviteRole(r)}
+                    className={`px-3 py-1 rounded-md capitalize font-semibold transition-all cursor-pointer ${
+                      inviteRole === r
+                        ? 'bg-white dark:bg-[#1A1F22] text-[#1F2426] dark:text-white shadow-xs'
+                        : 'text-stone-500 hover:text-[#1F2426]'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-stone-400" />
               <input
                 type="text"
                 value={memberSearch}
                 onChange={e => setMemberSearch(e.target.value)}
-                placeholder="Filter by name or email..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-700 font-mono text-xs outline-none focus:border-[#46565C]"
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && canInviteCustomEmail) {
+                    inviteCollaborator({ email: trimmedMemberSearch });
+                  }
+                }}
+                placeholder="Search team or enter any email address..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-700 font-mono text-xs text-[#1F2426] dark:text-white outline-none focus:border-[#46565C]"
               />
             </div>
+
+            {canInviteCustomEmail && (
+              <div className="p-3 rounded-xl bg-[#FAF6DF] dark:bg-amber-950/30 border border-[#D4B138]/50 flex items-center justify-between gap-2">
+                <div className="min-w-0 font-mono text-xs">
+                  <div className="font-semibold text-[#1F2426] dark:text-white truncate">
+                    {trimmedMemberSearch}
+                  </div>
+                  <div className="text-[10px] text-[#7A6010] dark:text-amber-300">
+                    Send external email invite ({inviteRole})
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={invitingKey === trimmedMemberSearch.toLowerCase()}
+                  onClick={() => inviteCollaborator({ email: trimmedMemberSearch })}
+                  className="px-3 py-1.5 rounded-lg bg-[#46565C] hover:bg-[#38464B] text-white font-mono text-xs font-semibold flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
+                >
+                  {invitingKey === trimmedMemberSearch.toLowerCase() ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Mail className="w-3 h-3" />
+                  )}
+                  <span>Send Email</span>
+                </button>
+              </div>
+            )}
+
             <div className="max-h-60 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800">
               {teamMembers.map(m => {
                 const already = collaborators.some(c => c.user_id === m.id);
+                const isInviting = invitingKey === m.id;
                 return (
-                  <div key={m.id} className="flex items-center justify-between py-2.5">
+                  <div key={m.id} className="flex items-center justify-between py-2.5 gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       {avatar(m, 28)}
                       <div className="truncate">
                         <div className="font-mono text-xs font-semibold text-[#1F2426] dark:text-white">{m.first_name} {m.last_name}</div>
-                        <div className="font-mono text-[10px] text-stone-400">{m.job_title || m.email}</div>
+                        <div className="font-mono text-[10px] text-stone-400">{m.email}</div>
                       </div>
                     </div>
                     {already ? (
-                      <span className="font-mono text-[10px] text-emerald-600 font-semibold px-2 py-0.5 rounded bg-emerald-50">
-                        Already in doc
+                      <span className="font-mono text-[10px] text-emerald-600 font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 shrink-0">
+                        Invited
                       </span>
                     ) : (
                       <button
                         type="button"
+                        disabled={isInviting}
                         onClick={() => inviteCollaborator(m)}
-                        className="px-3 py-1 rounded-lg bg-[#46565C] hover:bg-[#38464B] text-white font-mono text-xs font-semibold transition-colors flex items-center gap-1"
+                        className="px-3 py-1 rounded-lg bg-[#46565C] hover:bg-[#38464B] text-white font-mono text-xs font-semibold transition-colors flex items-center gap-1 shrink-0 disabled:opacity-50 cursor-pointer"
                       >
-                        <UserPlus className="w-3 h-3" />
-                        <span>Invite</span>
+                        {isInviting ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Mail className="w-3 h-3" />
+                        )}
+                        <span>Invite &amp; Email</span>
                       </button>
                     )}
                   </div>
@@ -2947,7 +3721,7 @@ export function InternalReviewPage({
               <button
                 type="button"
                 onClick={() => setShowInviteModal(false)}
-                className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 font-mono text-xs text-stone-600 font-semibold"
+                className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 font-mono text-xs text-stone-600 dark:text-stone-300 font-semibold cursor-pointer"
               >
                 Done
               </button>
