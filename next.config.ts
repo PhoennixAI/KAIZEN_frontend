@@ -9,6 +9,10 @@ const rawBackend =
 const backendOrigin = rawBackend.replace(/\/api\/?$/, '').replace(/\/$/, '');
 
 const nextConfig: NextConfig = {
+  experimental: {
+    proxyClientMaxBodySize: '100mb',
+    proxyTimeout: 120000,
+  },
   turbopack: {
     resolveAlias: {
       canvas: './empty-module.ts',

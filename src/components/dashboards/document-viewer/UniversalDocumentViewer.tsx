@@ -20,7 +20,8 @@ import { PdfDocumentRenderer } from './PdfDocumentRenderer';
 import { DocxDocumentRenderer } from './DocxDocumentRenderer';
 import { PptxDocumentRenderer } from './PptxDocumentRenderer';
 import { SpreadsheetDocumentRenderer } from './SpreadsheetDocumentRenderer';
-import { TextDocumentRenderer } from './TextDocumentRenderer';
+import { SaveDocumentEditPayload, TextDocumentRenderer } from './TextDocumentRenderer';
+import type { DocumentRevision } from './contributorColors';
 
 export interface UniversalDocumentViewerProps {
   file?: File | null;
@@ -31,6 +32,13 @@ export interface UniversalDocumentViewerProps {
   isGoogleDrive?: boolean;
   metadata?: Record<string, unknown> | string | null;
   currentPage: number;
+  revisions?: DocumentRevision[];
+  showHighlights?: boolean;
+  isEditing?: boolean;
+  savingEdit?: boolean;
+  onToggleEdit?: (editing: boolean) => void;
+  onSaveEdit?: (payload: SaveDocumentEditPayload) => Promise<void> | void;
+  onRequestReplaceFile?: () => void;
   onPageChange?: (page: number) => void;
   onPageCountChange?: (totalPages: number) => void;
   disablePointerEvents?: boolean;
@@ -46,6 +54,13 @@ export function UniversalDocumentViewer({
   isGoogleDrive = false,
   metadata,
   currentPage,
+  revisions = [],
+  showHighlights = true,
+  isEditing = false,
+  savingEdit = false,
+  onToggleEdit,
+  onSaveEdit,
+  onRequestReplaceFile,
   onPageChange,
   onPageCountChange,
   disablePointerEvents = false,
@@ -245,6 +260,11 @@ export function UniversalDocumentViewer({
           data={buffer}
           currentPage={currentPage}
           zoom={zoom}
+          revisions={revisions}
+          showHighlights={showHighlights}
+          isEditing={isEditing}
+          onToggleEdit={onToggleEdit}
+          onRequestReplaceFile={onRequestReplaceFile}
           onPageCountChange={onPageCountChange}
         />
       )}
@@ -256,6 +276,12 @@ export function UniversalDocumentViewer({
           downloadUrl={effectiveDownloadUrl}
           currentPage={currentPage}
           zoom={zoom}
+          revisions={revisions}
+          showHighlights={showHighlights}
+          isEditing={isEditing}
+          savingEdit={savingEdit}
+          onToggleEdit={onToggleEdit}
+          onSaveEdit={onSaveEdit}
           onPageCountChange={onPageCountChange}
         />
       )}
@@ -267,6 +293,12 @@ export function UniversalDocumentViewer({
           downloadUrl={effectiveDownloadUrl}
           currentPage={currentPage}
           zoom={zoom}
+          revisions={revisions}
+          showHighlights={showHighlights}
+          isEditing={isEditing}
+          savingEdit={savingEdit}
+          onToggleEdit={onToggleEdit}
+          onSaveEdit={onSaveEdit}
           onPageCountChange={onPageCountChange}
           onPageChange={onPageChange}
         />
@@ -275,8 +307,15 @@ export function UniversalDocumentViewer({
       {(resolvedFormat === 'xlsx' || resolvedFormat === 'xls') && (
         <SpreadsheetDocumentRenderer
           data={buffer}
+          fileName={fileName || file?.name}
           currentPage={currentPage}
           zoom={zoom}
+          revisions={revisions}
+          showHighlights={showHighlights}
+          isEditing={isEditing}
+          savingEdit={savingEdit}
+          onToggleEdit={onToggleEdit}
+          onSaveEdit={onSaveEdit}
           onPageCountChange={onPageCountChange}
           onPageChange={onPageChange}
         />
@@ -288,6 +327,12 @@ export function UniversalDocumentViewer({
           fileName={fileName || file?.name}
           currentPage={currentPage}
           zoom={zoom}
+          revisions={revisions}
+          showHighlights={showHighlights}
+          isEditing={isEditing}
+          savingEdit={savingEdit}
+          onToggleEdit={onToggleEdit}
+          onSaveEdit={onSaveEdit}
           onPageCountChange={onPageCountChange}
           onPageChange={onPageChange}
         />
